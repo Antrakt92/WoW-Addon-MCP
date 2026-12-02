@@ -4,8 +4,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, unlink, writeFile } fro
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { snapshotsInRange, withHistoryWorktree } from '../scripts/build-history.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { selectHistorySnapshots, snapshotsInRange, withHistoryWorktree } from '../scripts/build-history.mjs';
 import { prepareCatalogArchive, writeArchive, writeArchiveBytes } from '../scripts/lib/dataset-archive.mjs';
 
 const builder = fileURLToPath(new URL('../scripts/build-dataset.mjs', import.meta.url));
@@ -100,6 +100,70 @@ async function fixture(t, { version = '12.1.5.70961', subject = '12.1.5 (70961)'
     [builder, '--source', directory, '--manifest', manifest, ...args], { encoding: 'utf8' });
   return { directory, manifest, run };
 }
+
+test('pinned history reads matching cached commits without fetching its unavailable origin', async (t) => {
+  const { directory } = await fixture(t);
+  const git = (...args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();
+  const current = { version: '12.1.5', build: '70961', commit: git('rev-parse', 'HEAD') };
+  const skipped = { version: '12.1.7', build: '71240', commit: 'a'.repeat(40) };
+  git('remote', 'add', 'origin', pathToFileURL(path.join(directory, 'missing-origin')).href);
+  const common = { branch: 'live', channel: 'retail', pinned: [current, skipped] };
+  assert.deepEqual(selectHistorySnapshots(directory, {
+    ...common, from: '12.1.5', to: '12.1.5',
+  }), [current]);
+  assert.deepEqual(selectHistorySnapshots(directory, {
+    ...common, from: '99.0.0', to: '99.0.0',
+  }), []);
+  assert.equal(git('rev-parse', 'HEAD'), current.commit);
+});
+
+test('pinned history fetches missing selected commits without advancing the source checkout', async (t) => {
+  const { directory } = await fixture(t);
+  const clone = path.join(path.dirname(directory), 'shallow');
+  const git = (root, ...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const earlier = { version: '12.1.5', build: '70961', commit: git(directory, 'rev-parse', 'HEAD') };
+  git(directory, 'branch', '-M', 'live');
+  git(directory, 'config', 'uploadpack.allowFilter', 'true');
+  git(directory, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', '12.1.7 (71240)');
+  execFileSync('git', ['clone', '--quiet', '--depth', '1', pathToFileURL(directory).href, clone], { stdio: 'pipe' });
+  assert.equal(git(clone, 'rev-parse', '--is-shallow-repository'), 'true');
+  assert.throws(() => git(clone, 'cat-file', '-e', earlier.commit), { status: 1 });
+  const head = git(clone, 'rev-parse', 'HEAD');
+  assert.deepEqual(selectHistorySnapshots(clone, {
+    branch: 'live', channel: 'retail', from: '12.1.5', to: '12.1.5', pinned: [earlier],
+  }), [earlier]);
+  assert.equal(git(clone, 'cat-file', '-t', earlier.commit), 'commit');
+  assert.equal(git(clone, 'rev-parse', 'HEAD'), head);
+});
+
+test('a failed history build retains its error when Git protects an edited worktree', async (t) => {
+  const { directory } = await fixture(t);
+  const git = (...args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();
+  const upstream = git('rev-parse', 'HEAD');
+  const buildError = new Error('injected history build failure');
+  let scratch;
+  let retainedFile;
+  try {
+    await assert.rejects(withHistoryWorktree(directory, path.join(path.dirname(directory), 'history'), upstream, async (worktree) => {
+      scratch = worktree;
+      retainedFile = path.join(scratch, 'retained-edit.txt');
+      await writeFile(retainedFile, 'preserve this edit');
+      throw buildError;
+    }), (error) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.errors[0], buildError);
+      assert.match(error.message, /injected history build failure; Could not remove temporary history worktree/);
+      assert.ok(error.message.includes(scratch));
+      return true;
+    });
+    assert.equal(await readFile(retainedFile, 'utf8'), 'preserve this edit');
+  } finally {
+    if (retainedFile) await unlink(retainedFile);
+    if (scratch) git('worktree', 'remove', scratch);
+  }
+  assert.equal(git('rev-parse', 'HEAD'), upstream);
+});
 
 test('build refuses to label a source revision as a different client build', async (t) => {
   const current = await fixture(t);

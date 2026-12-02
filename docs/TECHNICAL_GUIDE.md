@@ -277,7 +277,15 @@ node scripts/build-history.mjs --from 11.0.0 --to 12.1.0
 node scripts/build-history.mjs --pinned --resources --allow-partial-resources
 ```
 
-History builds default to API-only and select the newest upstream source commit explicitly labeled for each patch family in the selected channel. Add `--channel forever` to use Forever history. `--pinned` uses existing manifest commits; `--resources` includes resource extraction. Partial resource extraction requires the explicit flag and records its gaps. See [CONTRIBUTING.md](../CONTRIBUTING.md) for change guidance and [docs/PUBLISHING.md](PUBLISHING.md) for the one-time npm/GitHub setup.
+History builds default to API-only and select the newest upstream source
+commit explicitly labeled for each patch family in the selected channel.
+Add `--channel forever` to use Forever history. `--pinned` uses existing
+manifest commits and fetches branch history only if a selected commit is absent
+from the source checkout. A partial clone may still need to retrieve the
+selected commit's tree or file contents. `--resources` includes resource
+extraction. Partial resource extraction requires the explicit flag and records
+its gaps. See [CONTRIBUTING.md](../CONTRIBUTING.md) for change guidance and
+[docs/PUBLISHING.md](PUBLISHING.md) for the one-time npm/GitHub setup.
 
 ## Scope and attribution
 
