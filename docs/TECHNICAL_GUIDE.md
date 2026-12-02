@@ -145,7 +145,11 @@ Resolve your exact versions with `get_local_client_builds` or `list_versions`. T
 
 Each result marks `found`, `short_name_only`, `curated`, or `missing`. The batch returns up to five matches per name and reports the total. Use a qualified name to disambiguate short-name candidates. Clients that read structured MCP responses can use `structuredContent.targets` directly.
 
-For function lookups without an exact declaration, `lookup_api` and `lookup_apis` also check exact symbol matches in the selected build’s FrameXML index. The catalog status stays separate from the source result. For example, `GetQuestLogQuestText` can return `missing` in the API catalog and still link to Blizzard call sites. The source evidence includes up to three pinned links, the total, and index coverage. Empty or unavailable results leave runtime availability undetermined. Use `lookup_resource` for additional matches and coverage details.
+For function lookups without an exact declaration, `lookup_api` and `lookup_apis` also check exact symbol matches in the selected build’s FrameXML index. The catalog status stays separate from the source result. For example, `C_LFGList.GetApplicants` can return `missing` for Retail and still link to a Blizzard call site. The source evidence includes the file, line, and pinned link for up to three records, plus the total and index coverage. Empty or unavailable results leave runtime availability undetermined. Use `lookup_resource` for additional matches and coverage details.
+
+Widget method queries accept either `FontString:SetSpacing` or `FontString.SetSpacing`. Results retain the canonical Lua method identity and its original owner. Exact namespaced API declarations retain priority over widget spelling aliases.
+
+Pass `source_names` to `diff_versions` to compare FrameXML evidence for up to eight exact names across the same selected builds. For example, add `"source_names": ["C_LFGList.GetApplicants"]` to an ordinary diff request. Each entry in `structuredContent.sourceComparisons` distinguishes generated Blizzard documentation, other exact catalog entries, and absent declarations on each side. FrameXML matches remain separate from the catalog change counts and do not establish signatures, restrictions, or runtime availability.
 
 ## Optional local runtime observations
 
@@ -215,7 +219,21 @@ report shows the latest catalog version and commit so you can decide whether
 to refresh the catalog from a matching source checkout. The report uses
 launcher metadata and an executable presence check. `exact_match` describes a
 catalog match to the launcher metadata. Clients can read the same rows from
-`structuredContent.clients`.
+`structuredContent.clients`. Run the following with `WOW_INSTALL_ROOT` set
+to refresh only when the upstream source matches the launcher build exactly.
+
+```shell
+npm run data:update -- --channel retail --match-installed
+npm run data:update -- --channel forever --match-installed --allow-partial-resources
+```
+
+Use `--client-version` with a full version to select the same guard without a
+local installation. If the branch tip is a different build, the catalog
+stays unchanged. Build from a matching source revision with
+`build-dataset.mjs --source ... --client-version ...`. Use a separate
+`--manifest` to build a retired hotfix of the same patch for analysis.
+The canonical manifest holds one build per patch. Restart the MCP
+connection after a successful refresh so it loads the new manifest.
 
 ```shell
 npm ci

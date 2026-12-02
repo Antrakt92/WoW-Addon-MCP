@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { refreshSourceCheckout } from '../scripts/update-data.mjs';
 
 async function tempDirectory(t) {
@@ -42,6 +42,25 @@ test('refresh advances to fetched history and rejects a local-ahead branch', asy
   assert.throws(() => refreshSourceCheckout(source, 'live', origin), /does not match the fetched live commit/);
   assert.equal(git(source, 'rev-parse', 'HEAD'), local);
   assert.equal(git(source, 'status', '--porcelain'), '');
+});
+
+test('refresh validates exact-build selectors before accessing Git', async (t) => {
+  const emptyInstall = await tempDirectory(t);
+  const script = new URL('../scripts/update-data.mjs', import.meta.url);
+  const invoke = (...args) => spawnSync(process.execPath,
+    [fileURLToPath(script), ...args],
+    { cwd: emptyInstall, encoding: 'utf8', env: { ...process.env, WOW_INSTALL_ROOT: emptyInstall } });
+  for (const [args, diagnostic] of [
+    [['--client-version', '12.1.7'], /requires a full retail client version/],
+    [['--channel', 'forever', '--client-version', '12.1.7.71240'], /requires a full forever client version/],
+    [['--match-installed', '--client-version', '12.1.7.71240'], /Choose --match-installed or --client-version/],
+    [['--match-installed'], /Could not identify the installed retail build/],
+  ]) {
+    const result = invoke(...args);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, diagnostic);
+    assert.doesNotMatch(result.stderr, /Cloning|FETCH_HEAD/);
+  }
 });
 
 test('API and resource extraction keep the catalog order under a different host collation', async (t) => {
