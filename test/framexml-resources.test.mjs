@@ -130,6 +130,22 @@ test('selects mainline TOCs and resolves both source include conventions determi
   assert.ok(partial.coverage.issues.some((issue) => issue.message.includes('Missing.lua')));
 });
 
+test('expands regional text locale paths without dropping the TOC placeholder', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-locale-toc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const addon = path.join(root, 'Interface', 'AddOns', 'Example');
+  for (const locale of ['enUS', 'frFR']) {
+    await mkdir(path.join(addon, locale), { recursive: true });
+    await writeFile(path.join(addon, locale, 'LoadLocale.lua'), `function Load_${locale}() end`);
+  }
+  const toc = path.join(addon, 'Example.toc');
+  await writeFile(toc, String.raw`[RegionalTextLocale]\LoadLocale.lua [AllowLoadGameType mainline]`);
+  const resources = await extractFrameXmlResources(root, [toc]);
+  assert.equal(resources.coverage.status, 'complete');
+  assert.deepEqual(resources.entries.filter(({ sourceKind }) => sourceKind === 'framexml-definition')
+    .map(({ name }) => name), ['Load_enUS', 'Load_frFR']);
+});
+
 test('resource lookup reports coverage and pagination without contaminating API contracts', async () => {
   const catalog = await loadCatalog();
   const store = await catalog.store();

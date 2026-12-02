@@ -235,8 +235,17 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
       const conditions = Object.fromEntries([...raw.matchAll(/\[(AllowLoad(?:GameType)?|ExcludeLoadGameType)\s+([^\]]+)\]/gi)]
         .map((match) => [match[1], match[2]]));
       if (!allowed(conditions, channel)) continue;
-      const target = raw.replace(/\[(?!Family\]|Game\])[^\]]+\]/g, '').trim();
-      if (target) await include(resolveInclude(toc, target, addon), addon);
+      const target = raw.replace(/\[(?!Family\]|Game\]|RegionalTextLocale\])[^\]]+\]/g, '').trim();
+      if (!target) continue;
+      if (target.includes('[RegionalTextLocale]')) {
+        const locales = readdirSync(path.dirname(toc), { withFileTypes: true })
+          .filter((entry) => entry.isDirectory() && /^[a-z]{2}[A-Z]{2}$/.test(entry.name))
+          .map((entry) => entry.name).sort();
+        if (!locales.length) incomplete(relative(toc), 'No regional text locales available for ' + target);
+        for (const locale of locales) await include(resolveInclude(toc, target.replaceAll('[RegionalTextLocale]', locale), addon), addon);
+      } else {
+        await include(resolveInclude(toc, target, addon), addon);
+      }
     }
   }
 
