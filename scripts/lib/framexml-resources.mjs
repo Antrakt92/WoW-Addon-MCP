@@ -6,6 +6,8 @@ import { evaluateNode, memberName, parseLuaSource } from './lua-doc-parser.mjs';
 import { channelProfile } from '../../src/channels.mjs';
 
 const words = (value = '') => value.toLowerCase().split(/[\s,]+/).filter(Boolean);
+// Use the same fixed collation as the API archive.
+const compareText = new Intl.Collator('en-US').compare;
 
 export function parseAttributes(source) {
   return Object.fromEntries([...source.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
@@ -244,8 +246,8 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
     const key = JSON.stringify([entry.kind, entry.name, entry.sourceKind, entry.sourceFile, entry.metadata]);
     if (!unique.has(key)) unique.set(key, entry);
   }
-  const sorted = [...unique.values()].sort((a, b) => a.kind.localeCompare(b.kind)
-    || a.name.localeCompare(b.name) || a.sourceFile.localeCompare(b.sourceFile) || a.sourceLine - b.sourceLine);
+  const sorted = [...unique.values()].sort((a, b) => compareText(a.kind, b.kind)
+    || compareText(a.name, b.name) || compareText(a.sourceFile, b.sourceFile) || a.sourceLine - b.sourceLine);
   return {
     schemaVersion: 1,
     scope: channel === 'retail' ? 'mainline-source' : 'forever-source',

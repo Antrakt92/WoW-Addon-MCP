@@ -2,7 +2,7 @@ import luaparse from 'luaparse';
 
 function decodeLuaString(raw) {
   const longString = raw.match(/^\[(=*)\[([\s\S]*)\]\1\]$/);
-  if (longString) return longString[2].replace(/^\r?\n/, '');
+  if (longString) return longString[2].replace(/\r\n|\n\r|\r/g, '\n').replace(/^\n/, '');
 
   const value = raw.slice(1, -1);
   let result = '';
@@ -51,17 +51,22 @@ export function memberName(node) {
   return null;
 }
 
+const isLuaTruthy = (value) => value !== false && value !== null;
+
 function evaluateBinary(operator, left, right) {
   switch (operator) {
     case '+': return left + right;
     case '-': return left - right;
     case '*': return left * right;
     case '/': return left / right;
-    case '%': return left % right;
+    case '%': {
+      const remainder = left % right;
+      return (remainder < 0 && right > 0) || (remainder > 0 && right < 0)
+        ? remainder + right
+        : remainder;
+    }
     case '^': return left ** right;
     case '..': return `${left}${right}`;
-    case 'and': return left && right;
-    case 'or': return left || right;
     default: return { expression: `${left} ${operator} ${right}` };
   }
 }
@@ -86,11 +91,15 @@ export function evaluateNode(node) {
       const value = evaluateNode(node.argument);
       if (node.operator === '-' && typeof value === 'number') return -value;
       if (node.operator === '+' && typeof value === 'number') return value;
-      if (node.operator === 'not') return !value;
+      if (node.operator === 'not') return !isLuaTruthy(value);
       return { expression: `${node.operator}${value}` };
     }
+    case 'LogicalExpression': {
+      const left = evaluateNode(node.left);
+      if (isLuaTruthy(left) === (node.operator === 'and')) return evaluateNode(node.right);
+      return left;
+    }
     case 'BinaryExpression':
-    case 'LogicalExpression':
       return evaluateBinary(node.operator, evaluateNode(node.left), evaluateNode(node.right));
     case 'TableConstructorExpression': {
       const hasNamedFields = node.fields.some((field) => field.type !== 'TableValue');

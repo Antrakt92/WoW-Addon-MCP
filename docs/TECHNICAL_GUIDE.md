@@ -235,7 +235,12 @@ must agree with the source revision. Builds acquire a lock for the target
 manifest. After a forced interruption, verify the process has stopped,
 then remove its stale `<manifest>.lock` and any `<manifest>.tmp` or
 `<archive>.tmp` files created by that build. Rebuild the catalog from the
-pinned source before using it.
+pinned source before using it. The manifest switches only after both archives
+are ready. If a patch is rebuilt with different content, the builder writes a
+new archive path so the previous manifest remains readable throughout the
+build. A differing existing archive at an explicit `--output` path requires
+choosing a new output path. Review superseded archives separately once readers
+have switched manifests so unreferenced files do not accumulate in packages.
 
 Forever uses `.cache/wow-ui-forever` and a separate manifest and archives under `data/forever/`. Its known ambiguous include requires explicit partial-resource extraction:
 

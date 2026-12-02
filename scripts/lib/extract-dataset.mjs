@@ -5,6 +5,9 @@ import { parseLuaDocumentationSource, parseLuaMixinsSource } from './lua-doc-par
 import { publicWidgetName, widgetParents } from './widget-names.mjs';
 import { extractFrameXmlResources, parseAttributes } from './framexml-resources.mjs';
 
+// Keep the existing archive order independent of the builder's host locale.
+const compareText = new Intl.Collator('en-US').compare;
+
 function toPosix(relativePath) {
   return relativePath.split(path.sep).join('/');
 }
@@ -278,16 +281,16 @@ export async function extractDataset(sourceRoot, source, { includeResources = tr
   }
 
   const normalizedFunctions = deduplicate(functions, (entry) => entry.fullName, 'function')
-    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    .sort((a, b) => compareText(a.fullName, b.fullName));
   const normalizedEvents = deduplicate(events, (entry) => `${entry.literalName}\0${entry.namespace ?? ''}`, 'event')
-    .sort((a, b) => a.literalName.localeCompare(b.literalName));
+    .sort((a, b) => compareText(a.literalName, b.literalName));
   const normalizedTypes = deduplicate(types, (entry) => entry.name, 'type', resolveTypeConflict)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareText(a.name, b.name));
   const normalizedWidgets = deduplicate(widgets, (entry) => entry.name, 'widget')
-    .map((widget) => ({ ...widget, methods: widget.methods.sort((a, b) => a.name.localeCompare(b.name)) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map((widget) => ({ ...widget, methods: widget.methods.sort((a, b) => compareText(a.name, b.name)) }))
+    .sort((a, b) => compareText(a.name, b.name));
   const normalizedSystems = deduplicate(systems, (entry) => `${entry.kind}\0${entry.name}\0${entry.namespace ?? ''}`, 'system')
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareText(a.name, b.name));
 
   const enumerations = normalizedTypes.filter((entry) => entry.kind === 'Enumeration');
   const structures = normalizedTypes.filter((entry) => entry.kind !== 'Enumeration');
