@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { loadCatalog, loadStore } from '../src/data-store.mjs';
+import { loadCatalog, loadStore, WowApiStore } from '../src/data-store.mjs';
 
 const store = await loadStore();
 
@@ -60,10 +60,16 @@ for (const channel of ['retail', 'forever']) {
     const system = current.lookup('C_CurrencyInfo', 'system')[0].entry;
     assert.strictEqual(current.lookup(`${system.kind}:${system.namespace}:${system.name}`, 'system')[0]?.entry, system);
     assert.equal(current.lookup(' Frame : SetScript ', 'function')[0]?.entry.fullName, 'ScriptRegion:SetScript');
+    assert.equal(current.lookup('Frame.SetScript', 'function', { allowShortNames: false })[0]?.entry.fullName, 'ScriptRegion:SetScript');
+    const spacing = current.lookup('FontString:SetSpacing', 'function', { allowShortNames: false })[0].entry;
+    assert.equal(spacing.sourceKind, 'blizzard-documentation');
+    assert.strictEqual(current.lookup('FontString.SetSpacing', 'function', { allowShortNames: false })[0]?.entry, spacing);
+    assert.deepEqual(current.lookup('UnknownWidget.SetSpacing', 'function'), []);
     for (const [name, kind] of [
       ['Enum.SpellBookSpellBank', 'enumeration'],
       ['C_CurrencyInfo.ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED', 'event'],
       ['Frame:SetScript', 'function'],
+      ['FontString.SetSpacing', 'function'],
     ]) {
       const [match] = current.search(name, { kind });
       assert.equal(match?.rank, 0, name);
@@ -92,3 +98,12 @@ for (const channel of ['retail', 'forever']) {
     assert.ok(matches.some(({ entry }) => entry.fullName === 'C_Commentator.GetInstanceInfo'));
   });
 }
+
+test('prioritizes exact namespace declarations over a widget dot alias', () => {
+  const namespaceFunction = { ...store.lookup('FontString:SetSpacing', 'function')[0].entry,
+    fullName: 'FontString.SetSpacing', namespace: 'FontString', owner: null, kind: 'function' };
+  const shadowed = new WowApiStore({ ...store.dataset, functions: [...store.dataset.functions, namespaceFunction] });
+  assert.strictEqual(shadowed.lookup('FontString.SetSpacing', 'function')[0].entry, namespaceFunction);
+  assert.strictEqual(shadowed.search('FontString.SetSpacing', { kind: 'function', limit: 1 })[0].entry, namespaceFunction);
+  assert.equal(shadowed.lookup('FontString:SetSpacing', 'function')[0].entry.kind, 'method');
+});

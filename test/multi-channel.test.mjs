@@ -201,6 +201,81 @@ test('default MCP exposes both channels with required per-call targets and no im
   } finally { await client.close(); }
 });
 
+test('batch lookup and diff preserve exact FrameXML evidence without inventing API changes', async () => {
+  const { server } = await createServer({ runtimeDataPath: [] });
+  const client = new Client({ name: 'framexml-diff-test', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const retailTarget = retail.entry('12.1.7');
+  const foreverTarget = forever.entry();
+  const names = ['C_LFGList.GetApplicants', 'C_LFGList.GetAvailableActivities', 'C_LFGList.GetSearchResultMemberCounts'];
+  const selectors = {
+    from_channel: 'retail', from_version: retailTarget.clientVersion,
+    to_channel: 'forever', to_version: foreverTarget.clientVersion,
+  };
+  function checkLocation(match, target) {
+    assert.equal(match.sourceKind, 'framexml-reference');
+    assert.ok(match.sourceLine > 0);
+    assert.equal(match.sourceUrl, `https://github.com/Gethe/wow-ui-source/blob/${target.commit}/${match.sourceFile}#L${match.sourceLine}`);
+  }
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const batch = await client.callTool({ name: 'lookup_apis', arguments: {
+      names: [...names, 'FontString.SetSpacing'],
+      targets: [retailTarget, foreverTarget].map(({ channel, clientVersion }) => ({ channel, version: clientVersion })),
+    } });
+    assert.ok(!batch.isError, batch.content[0]?.text);
+    const [retailLookup, foreverLookup] = batch.structuredContent.targets.map((target) => target.results);
+    assert.equal(retailLookup[0].status, 'missing');
+    assert.deepEqual(retailLookup[0].matches, []);
+    assert.equal(retailLookup[0].sourceEvidence.matches[0].sourceLine, 1878);
+    checkLocation(retailLookup[0].sourceEvidence.matches[0], retailTarget);
+    if (foreverTarget.clientVersion === '1.60.1.71139') {
+      assert.deepEqual(foreverLookup[0].sourceEvidence, {
+        status: 'no_source_match', coverage: 'partial', totalMatches: 0, matches: [],
+      });
+      for (const result of foreverLookup.slice(1, 3)) {
+        assert.equal(result.status, 'missing');
+        assert.deepEqual(result.matches, []);
+        checkLocation(result.sourceEvidence.matches[0], foreverTarget);
+      }
+    }
+    for (const result of [retailLookup[3], foreverLookup[3]]) {
+      assert.equal(result.status, 'found');
+      assert.equal(result.matches[0].entry.fullName, 'FontString:SetSpacing');
+      assert.equal(result.matches[0].entry.sourceKind, 'blizzard-documentation');
+    }
+
+    const args = { ...selectors, kind: 'function', namespace: 'C_LFGList', limit: 1 };
+    const baseline = await client.callTool({ name: 'diff_versions', arguments: args });
+    const compared = await client.callTool({ name: 'diff_versions', arguments: {
+      ...args, source_names: [...names, 'FontString.SetSpacing', 'AuraContainer.SetUnit'],
+    } });
+    assert.ok(!baseline.isError, baseline.content[0]?.text);
+    assert.ok(!compared.isError, compared.content[0]?.text);
+    const { sourceComparisons, ...unchangedDiff } = compared.structuredContent;
+    assert.deepEqual(unchangedDiff, baseline.structuredContent);
+    assert.equal(sourceComparisons[0].name, names[0]);
+    assert.equal(sourceComparisons[0].from.declaration, 'not_cataloged');
+    assert.deepEqual(sourceComparisons[0].from.sourceEvidence, retailLookup[0].sourceEvidence);
+    if (foreverTarget.clientVersion === '1.60.1.71139') {
+      assert.equal(sourceComparisons[0].to.declaration, 'not_cataloged');
+      assert.deepEqual(sourceComparisons[0].to.sourceEvidence, foreverLookup[0].sourceEvidence);
+      checkLocation(sourceComparisons[2].to.sourceEvidence.matches[0], foreverTarget);
+    }
+    assert.equal(sourceComparisons[3].from.declaration, 'blizzard_documentation');
+    assert.equal(sourceComparisons[4].from.declaration, 'catalog_only');
+    assert.match(compared.content[0].text, /FrameXML evidence for requested names/);
+    assert.ok(compared.content[0].text.includes(retailLookup[0].sourceEvidence.matches[0].sourceUrl));
+    assert.equal((await client.callTool({ name: 'diff_versions', arguments: {
+      ...args, source_names: Array(9).fill(names[0]),
+    } })).isError, true);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 test('unavailable or broken FrameXML archives preserve independent API lookup results', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-mcp-source-evidence-'));
   const manifestPath = path.join(root, 'manifest.json');
@@ -230,6 +305,12 @@ test('unavailable or broken FrameXML archives preserve independent API lookup re
         assert.equal(documented.sourceEvidence, undefined);
         assert.equal(missing.status, 'missing');
         assert.deepEqual(missing.sourceEvidence, { status, coverage: 'unknown', totalMatches: 0, matches: [] });
+        const diff = await client.callTool({ name: 'diff_versions', arguments: {
+          from_version: entry.clientVersion, to_version: entry.clientVersion, source_names: ['GetQuestLogQuestText'],
+        } });
+        assert.ok(!diff.isError, diff.content[0]?.text);
+        assert.equal(diff.structuredContent.total, 0);
+        assert.deepEqual(diff.structuredContent.sourceComparisons[0].from.sourceEvidence, missing.sourceEvidence);
       } finally {
         await client.close();
         await server.close();

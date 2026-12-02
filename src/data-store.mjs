@@ -99,11 +99,12 @@ export class WowApiStore {
   }
 
   #widgetMethod(name) {
-    const separator = name.indexOf(':');
+    const separator = name.search(/[.:]/);
     if (separator === -1) return undefined;
     const widget = this.widget(name.slice(0, separator));
     const methodName = name.slice(separator + 1).trim();
-    return widget?.methods.find((method) => normalized(method.name) === methodName);
+    const method = widget?.methods.find((entry) => normalized(entry.name) === methodName);
+    return method && (this.dataset.functions.find((entry) => entry.fullName === method.fullName) ?? method);
   }
 
   lookup(name, kind, { allowShortNames = true } = {}) {

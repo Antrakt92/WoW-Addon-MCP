@@ -62,7 +62,7 @@ export function withResourceLink(entry, commit) {
   };
 }
 
-export function formatApiSourceEvidence(evidence) {
+export function formatApiSourceEvidence(evidence, heading = '### FrameXML evidence') {
   const { status, coverage, totalMatches, matches } = evidence;
   const summary = {
     source_matches: `${totalMatches} exact symbol matches in the source index (coverage: ${coverage}). Showing ${matches.length}.`,
@@ -70,7 +70,7 @@ export function formatApiSourceEvidence(evidence) {
     source_unavailable: 'No source archive is available for this snapshot.',
     source_error: 'The source archive could not be read or validated. Use lookup_resource for details.',
   }[status];
-  return ['### FrameXML evidence', summary,
+  return [heading, summary,
     ...matches.map(({ sourceKind, sourceUrl }) => `- ${sourceKind}: ${sourceUrl}`),
     'Runtime availability, signatures and restrictions require separate evidence.',
   ].join('\n');
@@ -127,6 +127,19 @@ export function formatVersionDiff(result) {
     ...result.changes.map((entry) => `- [${entry.status}] ${entry.entryKind}: ${entry.identity}`),
   ];
   if (result.nextOffset !== null) lines.push('', `Next page: offset ${result.nextOffset} with the same targets and filters.`);
+  if (result.sourceComparisons?.length) {
+    const declarations = {
+      blizzard_documentation: 'exact Blizzard documentation entry',
+      catalog_only: 'exact catalog entry with separate source provenance',
+      not_cataloged: 'no exact catalog entry',
+    };
+    lines.push('', '## FrameXML evidence for requested names', 'This evidence is independent of the catalog diff counts.');
+    for (const { name, from, to } of result.sourceComparisons) {
+      lines.push('', `### ${JSON.stringify(name)}`,
+        formatApiSourceEvidence(from.sourceEvidence, `#### From · ${declarations[from.declaration]}`),
+        formatApiSourceEvidence(to.sourceEvidence, `#### To · ${declarations[to.declaration]}`));
+    }
+  }
   return lines.join('\n');
 }
 
