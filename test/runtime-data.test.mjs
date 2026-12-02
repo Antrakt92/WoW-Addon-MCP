@@ -90,6 +90,15 @@ test('empty collector arrays remain arrays and invalid requests fail', () => {
   assert.throws(() => collect('{cvars={name="hidden"}, atlases={}, symbols={}, globalStrings={}}'), /dense array/);
 });
 
+test('runtime import enforces the collector’s uppercase localized key format', () => {
+  const snapshot = JSON.parse(collect('{cvars={}, atlases={}, symbols={}, globalStrings={"EXAMPLE_LOCALIZED"}}'));
+  snapshot.requested.globalStrings[0] = 'example_localized';
+  snapshot.records.globalStrings[0].name = 'example_localized';
+  const parsed = runtimeSchema.safeParse(snapshot);
+  assert.equal(parsed.success, false);
+  assert.deepEqual(parsed.error.issues[0].path, ['requested', 'globalStrings']);
+});
+
 test('collector isolates unusable atlas geometry, malformed CVar flags and restricted text per resource', () => {
   const json = collect('{cvars={"example","badFlag"}, atlases={"example","partial","nonfinite","missing"}, symbols={}, globalStrings={"EXAMPLE_LOCALIZED","RESTRICTED_LOCALIZED"}}');
   const snapshot = runtimeSchema.parse(JSON.parse(json));
@@ -157,8 +166,16 @@ test('runtime JSON rejects current values, unrequested entries, duplicates and e
     await writeFile(file, JSON.stringify(invalid));
     await assert.rejects(loadRuntimeData(file), /documented schema/);
   }
-  await writeFile(file, 'return { doNotExecute = true }');
-  await assert.rejects(loadRuntimeData(file), /data-only JSON/);
+  const invalidFile = path.join(directory, 'invalid-observation.json');
+  await writeFile(invalidFile, 'return { doNotExecute = true }');
+  await assert.rejects(loadRuntimeData(invalidFile), /data-only JSON/);
+  await writeFile(file, JSON.stringify(original));
+  await assert.rejects(loadRuntimeSnapshots([file, invalidFile]), (error) => {
+    assert.ok(error.message.includes(invalidFile));
+    assert.match(error.message, /data-only JSON/);
+    assert.match(error.cause.message, /data-only JSON/);
+    return true;
+  });
 });
 
 test('snapshot import accepts a UTF-8 BOM and rejects invalid UTF-8 and oversized files', async (t) => {
