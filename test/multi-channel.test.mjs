@@ -4,16 +4,127 @@ import { mkdir, mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { fileURLToPath } from 'node:url';
+import { coordinateEvidence } from '../src/coordinate-evidence.mjs';
 import { loadCatalog } from '../src/data-store.mjs';
 import { createServer } from '../src/server.mjs';
 import { compareApi, diffVersions } from '../src/version-tools.mjs';
 
 const retail = await loadCatalog();
 const forever = await loadCatalog(undefined, { channel: 'forever' });
+const reviewedCoordinateBuilds = [
+  { channel: 'retail', clientVersion: '12.1.7.71240', commit: 'b742986394310dcfa430a38362b9a36bd3b30d4e' },
+  { channel: 'forever', clientVersion: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
+];
+const coordinateMethods = [
+  { fullName: 'ScriptRegion:GetLeft', field: 'left', source: /Blizzard_SpellBookFrameTutorials\.lua#L58-L74$/ },
+  { fullName: 'ScriptRegion:GetTop', field: 'top', source: /Blizzard_SpellBookFrameTutorials\.lua#L58-L74$/ },
+  { fullName: 'ScriptRegionResizing:SetPoint', field: 'offsetX, offsetY', source: /PixelUtil\.lua#L55-L59$/ },
+];
+const isReviewedCoordinateBuild = ({ channel, clientVersion, commit }) => reviewedCoordinateBuilds.some((reviewed) => (
+  reviewed.channel === channel && reviewed.clientVersion === clientVersion && reviewed.commit === commit
+));
+
+test('pinned coordinate evidence retains each reviewed build and source location', () => {
+  for (const info of reviewedCoordinateBuilds) {
+    for (const { fullName, field, source } of coordinateMethods) {
+      const method = { fullName, kind: 'method' };
+      const evidence = coordinateEvidence(method, info);
+      assert.equal(evidence.status, 'framexml_usage');
+      assert.equal(evidence.field, field);
+      assert.match(evidence.sourceUrl, source);
+      assert.ok(evidence.sourceUrl.includes(`/blob/${info.commit}/`));
+      assert.equal(coordinateEvidence({ ...method, kind: 'function' }, info), undefined);
+      assert.deepEqual(coordinateEvidence(method, { ...info, clientVersion: info.clientVersion + '0' }), { status: 'unverified', field });
+    }
+  }
+});
+
+test('coordinate evidence describes exact methods for reviewed builds only', async () => {
+  const client = new Client({ name: 'coordinate-test', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: ['src/cli.mjs'], stderr: 'pipe' }));
+  try {
+    const targets = [retail, forever].map((catalog) => ({ channel: catalog.entry().channel, version: catalog.entry().clientVersion }));
+    const names = ['Frame.GetLeft', 'Frame:GetTop', 'Frame.SetPoint', 'GetTime',
+      'SimpleScriptRegion.GetLeft', 'SimpleScriptRegionAPI:GetTop', 'SimpleScriptRegionResizingAPI.SetPoint', 'GetLeft'];
+    const lookup = (targets) => client.callTool({ name: 'lookup_apis', arguments: { targets, names, kind: 'function' } });
+    const batch = await lookup(targets);
+    assert.ok(!batch.isError, batch.content[0]?.text);
+    for (const target of batch.structuredContent.targets) {
+      const { commit, results } = target;
+      const matches = results.map(result => result.matches[0]);
+      for (const [index, { fullName, field, source }] of coordinateMethods.entries()) {
+        const { entry, coordinateEvidence: evidence } = matches[index];
+        assert.equal(entry.fullName, fullName);
+        assert.equal(evidence.field, field);
+        if (isReviewedCoordinateBuild(target)) {
+          assert.equal(evidence.status, 'framexml_usage');
+          assert.match(evidence.detail, index === 2 ? /anchored region/ : /queried region/);
+          assert.match(evidence.sourceUrl, source);
+          assert.ok(evidence.sourceUrl.includes(`/blob/${commit}/`));
+        } else {
+          assert.deepEqual(evidence, { status: 'unverified', field });
+        }
+        assert.deepEqual(matches[index + 4], matches[index]);
+      }
+      assert.equal(matches[3].coordinateEvidence, undefined);
+      assert.equal(results[7].status, 'short_name_only');
+      assert.ok(results[7].matches.every(({ coordinateEvidence }) => coordinateEvidence === undefined));
+    }
+    const olderEntry = retail.listVersions().findLast((entry) => !entry.default && !isReviewedCoordinateBuild(entry));
+    const older = await lookup([{ channel: 'retail', version: olderEntry.clientVersion }]);
+    assert.deepEqual(older.structuredContent.targets[0].results[0].matches[0].coordinateEvidence,
+      { status: 'unverified', field: 'left' });
+    const single = await client.callTool({ name: 'lookup_api', arguments: { ...targets[0], name: names[2] } });
+    assert.match(single.content[0].text, isReviewedCoordinateBuild(retail.entry())
+      ? /Coordinate semantics[\s\S]*anchored region[\s\S]*PixelUtil\.lua#L55-L59/
+      : /Coordinate semantics[\s\S]*have not been verified for this exact build/);
+  } finally {
+    await client.close();
+  }
+});
+
+test('coordinate evidence does not transfer to a custom source commit for the same client build', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-mcp-coordinate-evidence-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const info = retail.entry();
+  const { dataset } = await retail.store(info.clientVersion);
+  const commit = 'c'.repeat(40);
+  const file = 'snapshot.json.gz';
+  const manifestPath = path.join(root, 'manifest.json');
+  const entry = { ...info, file, commit, resourceFile: undefined, resourceCounts: undefined, resourceCoverage: undefined };
+  await Promise.all([
+    writeFile(path.join(root, file), gzipSync(JSON.stringify({ ...dataset, source: { ...dataset.source, commit } }))),
+    writeFile(manifestPath, JSON.stringify({ schemaVersion: 1, channel: info.channel, default: info.version, versions: [entry] })),
+  ]);
+  const { server } = await createServer({ manifestPath, runtimeDataPath: [] });
+  const client = new Client({ name: 'coordinate-custom-catalog-test', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const target = { channel: info.channel, version: info.clientVersion };
+    const result = await client.callTool({ name: 'lookup_apis', arguments: {
+      targets: [target], names: ['Frame.GetLeft', 'Frame.GetTop', 'Frame.SetPoint'], kind: 'function',
+    } });
+    assert.ok(!result.isError, result.content[0]?.text);
+    assert.equal(result.structuredContent.targets[0].commit, commit);
+    assert.deepEqual(result.structuredContent.targets[0].results.map(({ matches }) => matches[0].coordinateEvidence), [
+      { status: 'unverified', field: 'left' }, { status: 'unverified', field: 'top' },
+      { status: 'unverified', field: 'offsetX, offsetY' },
+    ]);
+    const single = await client.callTool({ name: 'lookup_api', arguments: { ...target, name: 'Frame.SetPoint' } });
+    assert.match(single.content[0].text, /have not been verified for this exact build/);
+    assert.doesNotMatch(single.content[0].text, /PixelUtil\.lua/);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
 
 test('default MCP exposes both channels with required per-call targets and no implicit selection', { timeout: 20_000 }, async () => {
   const client = new Client({ name: 'multi-channel-test', version: '1' });

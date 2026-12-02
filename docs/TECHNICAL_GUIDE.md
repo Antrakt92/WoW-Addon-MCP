@@ -149,6 +149,8 @@ For function lookups without an exact declaration, `lookup_api` and `lookup_apis
 
 Widget method queries accept either `FontString:SetSpacing` or `FontString.SetSpacing`. An unambiguous Blizzard ScriptObject name also works, such as `SimpleSliderAPI.SetOrientation` or `SimpleSlider.SetOrientation`. Results retain the canonical Lua method identity and its original owner. Exact namespaced API declarations retain priority over widget spelling aliases.
 
+Exact method matches for `GetLeft`, `GetTop`, and `SetPoint` can include coordinate evidence, including matches reached through widget aliases. `lookup_api` displays a note and `lookup_apis` includes `coordinateEvidence` on the match. The `field` names the affected return value or arguments. `framexml_usage` links to a same-build Blizzard example and explains the coordinate conversion it supports. `unverified` indicates that the selected build and source commit have no reviewed example. Use the API entry for the declared signature and restriction metadata.
+
 Pass `source_names` to `diff_versions` to compare FrameXML evidence for up to eight exact names across the same selected builds. For example, add `"source_names": ["C_LFGList.GetApplicants"]` to an ordinary diff request. Each entry in `structuredContent.sourceComparisons` distinguishes generated Blizzard documentation, other exact catalog entries, and absent declarations on each side. FrameXML matches remain separate from the catalog change counts and do not establish signatures, restrictions, or runtime availability.
 
 ## Optional local runtime observations
