@@ -200,13 +200,14 @@ test('paginates the filtered comparison without losing or duplicating changes', 
   const retail = await loadCatalog();
   const forever = await loadCatalog(undefined, { channel: 'forever' });
   const options = { kind: 'function', change: 'added', toCatalog: forever };
-  const full = await diffVersions(retail, 'latest', 'latest', { ...options, limit: 100_000 });
+  const from = '12.1.5';
+  const full = await diffVersions(retail, from, 'latest', { ...options, limit: 100_000 });
   assert.ok(full.matching > 15);
 
   const collected = [];
   let offset = 0;
   do {
-    const page = await diffVersions(retail, 'latest', 'latest', { ...options, limit: 15, offset });
+    const page = await diffVersions(retail, from, 'latest', { ...options, limit: 15, offset });
     assert.equal(page.offset, offset);
     assert.equal(page.matching, full.matching);
     assert.deepEqual(page.counts, full.counts);
@@ -216,7 +217,7 @@ test('paginates the filtered comparison without losing or duplicating changes', 
   } while (offset !== null);
   assert.deepEqual(collected, full.changes);
 
-  const empty = await diffVersions(retail, 'latest', 'latest', { ...options, offset: full.matching + 1 });
+  const empty = await diffVersions(retail, from, 'latest', { ...options, offset: full.matching + 1 });
   assert.deepEqual(empty.changes, []);
   assert.equal(empty.nextOffset, null);
   assert.equal(empty.truncated, false);

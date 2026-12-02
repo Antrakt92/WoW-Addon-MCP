@@ -328,14 +328,14 @@ test('CLI can inspect catalog builds while configured runtime data is unavailabl
 });
 
 test('cross-channel comparisons preserve direction, exact identities, and target restrictions', async () => {
-  const forward = await compareApi(retail, 'C_GamepadTargeting.Enable', 'latest', 'latest', 'function', forever);
+  const forward = await compareApi(retail, 'C_GamepadTargeting.Enable', '12.1.5', 'latest', 'function', forever);
   assert.equal(forward.comparisons[0].status, 'added');
-  const reverse = await compareApi(forever, 'C_GamepadTargeting.Enable', 'latest', 'latest', 'function', retail);
+  const reverse = await compareApi(forever, 'C_GamepadTargeting.Enable', 'latest', '12.1.5', 'function', retail);
   assert.equal(reverse.comparisons[0].status, 'removed');
   const restricted = await compareApi(retail, 'C_UnitAuras.GetAuraDataByIndex', 'latest', 'latest', 'function', forever);
   assert.equal(restricted.comparisons[0].before.metadata.RequiresUnitAuraAccess, true);
   assert.equal(restricted.comparisons[0].after.metadata.RequiresUnitAuraAccess, true);
-  const diff = await diffVersions(retail, 'latest', 'latest', { toCatalog: forever, namespace: 'C_GamepadTargeting' });
+  const diff = await diffVersions(retail, '12.1.5', 'latest', { toCatalog: forever, namespace: 'C_GamepadTargeting' });
   assert.ok(diff.counts.added > 0);
   assert.equal(diff.from.channel, 'retail');
   assert.equal(diff.to.channel, 'forever');
