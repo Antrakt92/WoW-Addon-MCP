@@ -90,6 +90,27 @@ for (const channel of ['retail', 'forever']) {
     }
   });
 
+  test(`${channel} resolves Blizzard ScriptObject method aliases with canonical signatures`, async () => {
+    const catalog = await loadCatalog(undefined, { channel });
+    const current = await catalog.store();
+    for (const [method, argument] of [
+      ['SetOrientation', { Name: 'orientation', Type: 'Orientation', Nilable: false }],
+      ['SetThumbTexture', { Name: 'asset', Type: 'TextureAsset', Nilable: false }],
+    ]) {
+      const canonical = current.lookup(`Slider:${method}`, 'function')[0].entry;
+      assert.equal(canonical.sourceKind, 'blizzard-documentation');
+      assert.deepEqual(canonical.arguments, [argument]);
+      for (const name of [`Slider.${method}`, `SimpleSlider.${method}`, `SimpleSliderAPI.${method}`, `simplesliderapi:${method}`]) {
+        assert.strictEqual(current.lookup(name, 'function', { allowShortNames: false })[0]?.entry, canonical, name);
+        const [match] = current.search(name, { kind: 'function', limit: 1 });
+        assert.equal(match?.rank, 0, name);
+        assert.strictEqual(match.entry, canonical, name);
+      }
+    }
+    assert.deepEqual(current.lookup('SimpleSliderAP.SetOrientation', 'function'), []);
+    assert.deepEqual(current.lookup('SimpleSliderAPI.SetOrientatio', 'function'), []);
+  });
+
   test(`${channel} search ranks an exact global ahead of qualified short names`, async () => {
     const catalog = await loadCatalog(undefined, { channel });
     const current = await catalog.store();
@@ -106,4 +127,23 @@ test('prioritizes exact namespace declarations over a widget dot alias', () => {
   assert.strictEqual(shadowed.lookup('FontString.SetSpacing', 'function')[0].entry, namespaceFunction);
   assert.strictEqual(shadowed.search('FontString.SetSpacing', { kind: 'function', limit: 1 })[0].entry, namespaceFunction);
   assert.equal(shadowed.lookup('FontString:SetSpacing', 'function')[0].entry.kind, 'method');
+});
+
+test('preserves exact namespace declarations and declines ambiguous ScriptObject aliases', () => {
+  const slider = store.widget('Slider', false);
+  const orientation = store.lookup('Slider:SetOrientation', 'function')[0].entry;
+  const namespaceFunction = { ...orientation, fullName: 'SimpleSliderAPI.SetOrientation',
+    namespace: 'SimpleSliderAPI', owner: null, kind: 'function' };
+  const shadowed = new WowApiStore({ ...store.dataset,
+    functions: [...store.dataset.functions, namespaceFunction] });
+  assert.strictEqual(shadowed.lookup('SimpleSliderAPI.SetOrientation', 'function')[0].entry, namespaceFunction);
+  assert.strictEqual(shadowed.search('SimpleSliderAPI.SetOrientation', { limit: 1 })[0].entry, namespaceFunction);
+  assert.strictEqual(shadowed.lookup('SimpleSliderAPI:SetOrientation', 'function')[0]?.entry, orientation);
+
+  const ambiguous = new WowApiStore({ ...store.dataset, widgets: [...store.dataset.widgets,
+    { ...slider, name: 'AnotherSlider' }] });
+  assert.deepEqual(ambiguous.lookup('SimpleSlider.SetOrientation', 'function'), []);
+  assert.deepEqual(ambiguous.lookup('SimpleSliderAPI.SetOrientation', 'function'), []);
+  assert.ok(!ambiguous.search('SimpleSliderAPI.SetOrientation', { kind: 'function' }).some(({ rank }) => rank === 0));
+  assert.strictEqual(ambiguous.lookup('Slider.SetOrientation', 'function')[0]?.entry, orientation);
 });

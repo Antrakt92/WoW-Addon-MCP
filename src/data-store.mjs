@@ -101,7 +101,17 @@ export class WowApiStore {
   #widgetMethod(name) {
     const separator = name.search(/[.:]/);
     if (separator === -1) return undefined;
-    const widget = this.widget(name.slice(0, separator));
+    const owner = name.slice(0, separator).trim();
+    let widget = this.widget(owner);
+    if (!widget) {
+      const aliases = this.dataset.widgets.filter((entry) => {
+        const blizzardName = entry.metadata?.BlizzardSystemName;
+        if (typeof blizzardName !== 'string') return false;
+        const alias = normalized(blizzardName);
+        return alias === owner || alias.replace(/api$/, '') === owner;
+      });
+      if (aliases.length === 1) widget = this.widget(aliases[0].name);
+    }
     const methodName = name.slice(separator + 1).trim();
     const method = widget?.methods.find((entry) => normalized(entry.name) === methodName);
     return method && (this.dataset.functions.find((entry) => entry.fullName === method.fullName) ?? method);
