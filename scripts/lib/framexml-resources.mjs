@@ -94,6 +94,12 @@ export function parseResourceLua(source, filename) {
   function visit(node) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'FunctionDeclaration' && !node.isLocal) definition(node, node.identifier);
+    if (node.type === 'MemberExpression') {
+      const name = globalName(node);
+      if (/^Enum\.[A-Za-z_]\w*\.[A-Za-z_]\w*$/.test(name ?? '')) {
+        add(node, name, 'symbol', 'framexml-reference');
+      }
+    }
     if (node.type === 'AssignmentStatement') {
       node.variables.forEach((variable, index) => {
         const name = globalName(variable);

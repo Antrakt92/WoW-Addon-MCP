@@ -19,9 +19,9 @@
         "structures": 859,
         "widgets": 93
       },
-      "resourceFile": "resources/1.60.1-bf10e9158088910d79ea.json.gz",
+      "resourceFile": "resources/1.60.1-7dde06c1e25119a34c0a.json.gz",
       "resourceCounts": {
-        "symbol": 54675,
+        "symbol": 57294,
         "template": 3285,
         "mixin": 3040,
         "frame": 2420,

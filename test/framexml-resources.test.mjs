@@ -47,6 +47,21 @@ test('extracts Lua definitions and references without inventing signatures or ex
   assert.equal(entries.find((entry) => entry.name === 'QueueUpdater' && entry.sourceKind === 'framexml-definition').metadata.mixinApplication, true);
 });
 
+test('indexes exact enum member uses from FrameXML without declaring their values', () => {
+  const source = [
+    'local live = Enum.GameMode.WoWHack',
+    'local Enum = { GameMode = { Fake = 42 } }',
+    'local shadowed = Enum.GameMode.Fake',
+    '-- Enum.GameMode.Comment',
+    'local inert = "Enum.GameMode.String"',
+  ].join('\n');
+  const matches = parseResourceLua(source, 'Fixture.lua').filter(entry => entry.name.startsWith('Enum.'));
+  assert.deepEqual(matches, [{
+    name: 'Enum.GameMode.WoWHack', kind: 'symbol', sourceKind: 'framexml-reference',
+    sourceLine: 1, metadata: {},
+  }]);
+});
+
 test('accepts legacy escapes with modern statements without rewriting comments or long strings', () => {
   const source = String.raw`-- "leave\|comment"
 local long = [=[leave\|long]=]
@@ -151,6 +166,11 @@ test('resource lookup reports coverage and pagination without contaminating API 
   const store = await catalog.store();
   assert.equal(store.dataset.resources, undefined);
   assert.equal(catalog.resourceCache.size, 0);
+  const mode = await catalog.lookupResources('Enum.GameMode.WoWHack', { kind: 'symbol', exact: true });
+  const modeUse = mode.entries.find(({ sourceFile }) => sourceFile.endsWith('/GameRulesUtil.lua'));
+  assert.equal(modeUse?.sourceKind, 'framexml-reference');
+  assert.ok(modeUse.sourceLine > 0);
+  assert.match(formatResources(mode, catalog.entry()), /GameRulesUtil\.lua#L\d+/);
   const template = await catalog.lookupResources('SecureActionButtonTemplate', { kind: 'template', exact: true });
   assert.equal(template.available, true);
   assert.deepEqual(template.entries[0].metadata.inheritedTemplates, ['SecureFrameTemplate']);

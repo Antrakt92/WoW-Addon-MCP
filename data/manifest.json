@@ -19,9 +19,9 @@
         "structures": 425,
         "widgets": 48
       },
-      "resourceFile": "resources/10.0.0.json.gz",
+      "resourceFile": "resources/10.0.0-2c80d287606fb00c8e6d.json.gz",
       "resourceCounts": {
-        "symbol": 38928,
+        "symbol": 40299,
         "template": 2741,
         "mixin": 1935,
         "frame": 3233,
@@ -748,9 +748,9 @@
         "structures": 869,
         "widgets": 93
       },
-      "resourceFile": "resources/12.1.7.json.gz",
+      "resourceFile": "resources/12.1.7-e7a8a162bc97dd7d366c.json.gz",
       "resourceCounts": {
-        "symbol": 61213,
+        "symbol": 64300,
         "template": 3711,
         "mixin": 3446,
         "frame": 2668,
