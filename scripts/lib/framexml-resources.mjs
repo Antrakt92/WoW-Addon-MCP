@@ -68,6 +68,8 @@ export function parseResourceXml(source, { channel = 'retail' } = {}) {
   return { entries, includes };
 }
 
+const enumMemberName = /^Enum\.[A-Za-z_]\w*\.[A-Za-z_]\w*$/;
+
 function globalName(node) {
   if (!node) return null;
   if (node.type === 'Identifier') return node.isLocal ? null : node.name;
@@ -96,7 +98,7 @@ export function parseResourceLua(source, filename) {
     if (node.type === 'FunctionDeclaration' && !node.isLocal) definition(node, node.identifier);
     if (node.type === 'MemberExpression') {
       const name = globalName(node);
-      if (/^Enum\.[A-Za-z_]\w*\.[A-Za-z_]\w*$/.test(name ?? '')) {
+      if (name && enumMemberName.test(name)) {
         add(node, name, 'symbol', 'framexml-reference');
       }
     }
@@ -255,10 +257,11 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
     }
   }
 
-  // Keep every distinct definition, but only one reference per symbol and file.
+  // Preserve enum member locations for mode conditions as well as table lookups.
   const unique = new Map();
   for (const entry of entries) {
-    const key = JSON.stringify([entry.kind, entry.name, entry.sourceKind, entry.sourceFile, entry.metadata]);
+    const enumLine = entry.sourceKind === 'framexml-reference' && enumMemberName.test(entry.name) ? entry.sourceLine : null;
+    const key = JSON.stringify([entry.kind, entry.name, entry.sourceKind, entry.sourceFile, entry.metadata, enumLine]);
     if (!unique.has(key)) unique.set(key, entry);
   }
   const sorted = [...unique.values()].sort((a, b) => compareText(a.kind, b.kind)

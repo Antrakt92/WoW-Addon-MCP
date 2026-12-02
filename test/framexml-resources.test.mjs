@@ -171,6 +171,7 @@ test('resource lookup reports coverage and pagination without contaminating API 
   assert.equal(modeUse?.sourceKind, 'framexml-reference');
   assert.ok(modeUse.sourceLine > 0);
   assert.match(formatResources(mode, catalog.entry()), /GameRulesUtil\.lua#L\d+/);
+  assert.ok(mode.entries.filter(({ sourceFile }) => sourceFile.endsWith('/GameRulesUtil.lua')).length > 1);
   const template = await catalog.lookupResources('SecureActionButtonTemplate', { kind: 'template', exact: true });
   assert.equal(template.available, true);
   assert.deepEqual(template.entries[0].metadata.inheritedTemplates, ['SecureFrameTemplate']);

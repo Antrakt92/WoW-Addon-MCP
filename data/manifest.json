@@ -19,7 +19,7 @@
         "structures": 425,
         "widgets": 48
       },
-      "resourceFile": "resources/10.0.0-2c80d287606fb00c8e6d.json.gz",
+      "resourceFile": "resources/10.0.0-76d610828586e859e24c.json.gz",
       "resourceCounts": {
         "symbol": 40299,
         "template": 2741,
@@ -748,7 +748,7 @@
         "structures": 869,
         "widgets": 93
       },
-      "resourceFile": "resources/12.1.7-e7a8a162bc97dd7d366c.json.gz",
+      "resourceFile": "resources/12.1.7-ff5ddedcda461248cc5c.json.gz",
       "resourceCounts": {
         "symbol": 64300,
         "template": 3711,
