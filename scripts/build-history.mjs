@@ -18,7 +18,7 @@ function run(command, args, options = {}) {
 
 function git(root, ...args) {
   const safeRoot = root.replaceAll('\\', '/');
-  return run('git', ['-c', `safe.directory=${safeRoot}`, '-C', root, ...args]);
+  return run('git', ['--no-replace-objects', '-c', `safe.directory=${safeRoot}`, '-C', root, ...args]);
 }
 
 function versionOption(value, name, fallback) {
@@ -37,6 +37,14 @@ function canonicalSnapshots(sourceRoot, ref, channel) {
     snapshots.set(match[1], { version: match[1], build: match[2], commit, commitDate });
   }
   return [...snapshots.values()].sort((left, right) => compareVersions(left.version, right.version));
+}
+
+export function snapshotsInRange(candidates, from, to) {
+  function compare(snapshot, bound) {
+    const version = bound.split('.').length === 4 ? snapshot.version + '.' + snapshot.build : snapshot.version;
+    return compareVersions(version, bound);
+  }
+  return candidates.filter((snapshot) => compare(snapshot, from) >= 0 && compare(snapshot, to) <= 0);
 }
 
 export async function withHistoryWorktree(sourceRoot, prefix, commit, build) {
@@ -70,7 +78,11 @@ async function main() {
   const worktreePrefix = path.resolve('.cache', channel === 'retail' ? 'wow-ui-history' : 'wow-ui-forever-history');
   const from = versionOption(options.from, 'from', channel === 'retail' ? '10.0.0' : '1.60.0');
   const to = versionOption(options.to, 'to', '999.999.999');
-  if (compareVersions(from, to) > 0) throw new Error('--from must not be later than --to');
+  const fromPatch = from.split('.').slice(0, 3).join('.');
+  const toPatch = to.split('.').slice(0, 3).join('.');
+  if ((from === fromPatch || to === toPatch ? compareVersions(fromPatch, toPatch) : compareVersions(from, to)) > 0) {
+    throw new Error('--from must not be later than --to');
+  }
   if (!existsSync(path.join(sourceRoot, '.git'))) throw new Error('Run npm run data:update before building history');
   const origin = git(sourceRoot, 'remote', 'get-url', 'origin').replace(/\/?$/, '').replace(/\.git$/, '');
   if (origin !== repository) throw new Error(`Unexpected source origin: ${origin}`);
@@ -84,9 +96,7 @@ async function main() {
   const candidates = options.pinned
     ? JSON.parse(await readFile(channelManifest(channel), 'utf8')).versions
     : canonicalSnapshots(sourceRoot, 'FETCH_HEAD', channel);
-  const snapshots = candidates.filter((snapshot) => (
-    compareVersions(snapshot.version, from) >= 0 && compareVersions(snapshot.version, to) <= 0
-  ));
+  const snapshots = snapshotsInRange(candidates, from, to);
   if (snapshots.length === 0) throw new Error(`No versions found between ${from} and ${to}`);
 
   await withHistoryWorktree(sourceRoot, worktreePrefix, snapshots[0].commit, async (worktreeRoot) => {
@@ -97,6 +107,7 @@ async function main() {
         'scripts/build-dataset.mjs',
         '--channel', channel,
         '--source', worktreeRoot,
+        '--source-commit', snapshot.commit,
         '--client-version', `${snapshot.version}.${snapshot.build}`,
         ...(options.resources ? [] : ['--api-only']),
         ...(options['allow-partial-resources'] ? ['--allow-partial-resources'] : []),

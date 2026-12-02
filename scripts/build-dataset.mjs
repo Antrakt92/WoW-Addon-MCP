@@ -16,7 +16,7 @@ function optionPath(value, name, fallback) {
 }
 
 function git(sourceRoot, ...args) {
-  const result = spawnSync('git', ['-c', `safe.directory=${sourceRoot.replaceAll('\\', '/')}`, '-C', sourceRoot, ...args], {
+  const result = spawnSync('git', ['--no-replace-objects', '-c', `safe.directory=${sourceRoot.replaceAll('\\', '/')}`, '-C', sourceRoot, ...args], {
     encoding: 'utf8',
   });
   if (result.status !== 0) {
