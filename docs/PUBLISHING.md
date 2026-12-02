@@ -1,5 +1,18 @@
 # Publishing setup
 
+## Antrakt92 fork releases
+
+The fork distributes tested releases through [GitHub Releases](https://github.com/Antrakt92/WoW-Addon-MCP/releases).
+Use the package and matching lockfile from the same release. Verify both with `SHA256SUMS.txt`,
+then extract the package, place the lockfile alongside `package.json`, and run
+`npm ci --omit=dev --ignore-scripts` from that directory. The MCP entry point is `src/cli.mjs`.
+
+For maintainers, run `npm run check` and package the exact tree that passed CI on
+`main`. Upload the npm tarball, lockfile, and SHA-256 checksums to a GitHub release
+targeting that commit.
+
+## Upstream publishing setup
+
 The repository workflows handle refreshes and releases after a small one-time setup.
 
 ## 1. Protect `main`
