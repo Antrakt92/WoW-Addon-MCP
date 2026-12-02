@@ -4,6 +4,7 @@ import * as z from 'zod/v4';
 
 import { CHANNELS, channelProfile } from './channels.mjs';
 import { loadCatalog } from './data-store.mjs';
+import { coordinateEvidence } from './coordinate-evidence.mjs';
 import { loadCuratedData, curatedLookup } from './curated-data.mjs';
 import { loadRuntimeSnapshots, runtimeLookup } from './runtime-data.mjs';
 import { localClientBuilds } from './local-client-builds.mjs';
@@ -36,6 +37,10 @@ const catalogEntry = z.object({
   entryKind: z.enum(KINDS),
   entry: z.record(z.string(), z.unknown()),
   sourceUrl: z.string(),
+  coordinateEvidence: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('unverified'), field: z.string() }),
+    z.object({ status: z.literal('framexml_usage'), field: z.string(), detail: z.string(), sourceUrl: z.string() }),
+  ]).optional(),
 });
 const batchStatus = z.enum(['found', 'short_name_only', 'curated', 'missing']);
 const changeKind = z.enum(['added', 'removed', 'changed']);
@@ -217,7 +222,14 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     if (result.status === 'curated') {
       return textResponse(`Dataset: ${datasetLabel(info)}\n\nCommunity-curated engine contract; separate from generated Blizzard documentation.\n\n${JSON.stringify(result.supplemental, null, 2)}`);
     }
-    const text = formatMatches(result.matches, info);
+    const notes = result.status === 'found' ? result.matches.flatMap(({ entry }) => {
+      const coordinates = coordinateEvidence(entry, info);
+      if (!coordinates) return [];
+      return coordinates.status === 'framexml_usage'
+        ? [`${entry.fullName} (${coordinates.field}): ${coordinates.detail} FrameXML: ${coordinates.sourceUrl}`]
+        : [`${entry.fullName} (${coordinates.field}): Coordinate semantics have not been verified for this exact build and source commit.`];
+    }) : [];
+    const text = [formatMatches(result.matches, info), ...(notes.length ? ['### Coordinate semantics', ...notes] : [])].join('\n\n');
     const evidence = needsSourceEvidence(kind, result.status) ? await apiSourceEvidence(catalog, info, name) : undefined;
     return textResponse(evidence ? `${text}\n\n${formatApiSourceEvidence(evidence)}` : text);
   });
@@ -259,9 +271,13 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
           const sourceEvidence = needsSourceEvidence(kind, status) ? await apiSourceEvidence(catalog, info, name) : undefined;
           return {
             name, status, totalMatches: matches.length,
-            matches: matches.slice(0, 5).map(({ entryKind, entry }) => ({
-              entryKind, entry, sourceUrl: `https://github.com/Gethe/wow-ui-source/blob/${info.commit}/${entry.sourceFile}`,
-            })),
+            matches: matches.slice(0, 5).map(({ entryKind, entry }) => {
+              const coordinates = status === 'found' ? coordinateEvidence(entry, info) : undefined;
+              return {
+                entryKind, entry, sourceUrl: `https://github.com/Gethe/wow-ui-source/blob/${info.commit}/${entry.sourceFile}`,
+                ...(coordinates ? { coordinateEvidence: coordinates } : {}),
+              };
+            }),
             ...(supplemental ? { curated: supplemental } : {}),
             ...(sourceEvidence ? { sourceEvidence } : {}),
           };
