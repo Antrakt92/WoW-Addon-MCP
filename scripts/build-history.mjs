@@ -1,24 +1,28 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rmdir } from 'node:fs/promises';
+import { mkdtemp, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { compareVersions } from './lib/dataset-manifest.mjs';
-import { channelManifest, channelProfile, matchesChannel } from '../src/channels.mjs';
+import { channelProfile, matchesChannel } from '../src/channels.mjs';
+import { loadCatalog } from '../src/data-store.mjs';
 
 const repository = 'https://github.com/Gethe/wow-ui-source';
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  if (result.status !== 0) throw new Error(result.stderr?.trim() || `${command} ${args.join(' ')} failed`);
+  if (result.status !== 0) throw new Error(result.error?.message || result.stderr?.trim() || `${command} ${args.join(' ')} failed`);
   return result.stdout?.trim() ?? '';
 }
 
+function gitOptions(root) {
+  return ['--no-replace-objects', '-c', `safe.directory=${root.replaceAll('\\', '/')}`, '-C', root];
+}
+
 function git(root, ...args) {
-  const safeRoot = root.replaceAll('\\', '/');
-  return run('git', ['--no-replace-objects', '-c', `safe.directory=${safeRoot}`, '-C', root, ...args]);
+  return run('git', [...gitOptions(root), ...args]);
 }
 
 function versionOption(value, name, fallback) {
@@ -47,17 +51,62 @@ export function snapshotsInRange(candidates, from, to) {
   return candidates.filter((snapshot) => compare(snapshot, from) >= 0 && compare(snapshot, to) <= 0);
 }
 
+function fetchHistory(sourceRoot, branch) {
+  const shallow = git(sourceRoot, 'rev-parse', '--is-shallow-repository') === 'true';
+  run('git', [...gitOptions(sourceRoot), 'fetch', ...(shallow ? ['--unshallow'] : []),
+    '--filter=blob:none', 'origin', branch], { stdio: 'inherit' });
+}
+
+function hasCommit(sourceRoot, commit) {
+  if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/i.test(commit)) {
+    throw new Error('Pinned history entry is missing a valid source commit');
+  }
+  const result = spawnSync('git', [...gitOptions(sourceRoot), 'cat-file', '-t', commit], {
+    encoding: 'utf8',
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+  });
+  if (result.error) throw result.error;
+  return result.status === 0 && result.stdout.trim() === 'commit';
+}
+
+export function selectHistorySnapshots(sourceRoot, { branch, channel, from, to, pinned }) {
+  if (pinned === undefined) {
+    fetchHistory(sourceRoot, branch);
+    return snapshotsInRange(canonicalSnapshots(sourceRoot, 'FETCH_HEAD', channel), from, to);
+  }
+
+  const snapshots = snapshotsInRange(pinned, from, to);
+  const missingCommits = () => snapshots.filter(({ commit }) => !hasCommit(sourceRoot, commit));
+  if (!missingCommits().length) return snapshots;
+  fetchHistory(sourceRoot, branch);
+  const missing = missingCommits();
+  if (missing.length) {
+    throw new Error('Pinned source commits are unavailable: ' + missing.map(({ commit }) => commit).join(', '));
+  }
+  return snapshots;
+}
+
 export async function withHistoryWorktree(sourceRoot, prefix, commit, build) {
   const directory = await mkdtemp(prefix + '-');
   let added = false;
+  let buildError;
   try {
     git(sourceRoot, 'worktree', 'add', '--detach', directory, commit);
     added = true;
     return await build(directory);
+  } catch (error) {
+    buildError = error;
+    throw error;
   } finally {
-    // An ordinary removal protects any edits made while the rebuild ran.
-    if (added) git(sourceRoot, 'worktree', 'remove', directory);
-    else await rmdir(directory);
+    try {
+      // An ordinary removal protects any edits made while the rebuild ran.
+      if (added) git(sourceRoot, 'worktree', 'remove', directory);
+      else await rmdir(directory).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    } catch (error) {
+      const cleanupMessage = `Could not remove temporary history worktree ${directory}: ${error.message}`;
+      if (buildError) throw new AggregateError([buildError, error], `${buildError.message}; ${cleanupMessage}`);
+      throw new Error(cleanupMessage, { cause: error });
+    }
   }
 }
 
@@ -87,16 +136,8 @@ async function main() {
   const origin = git(sourceRoot, 'remote', 'get-url', 'origin').replace(/\/?$/, '').replace(/\.git$/, '');
   if (origin !== repository) throw new Error(`Unexpected source origin: ${origin}`);
 
-  if (git(sourceRoot, 'rev-parse', '--is-shallow-repository') === 'true') {
-    run('git', ['-c', `safe.directory=${sourceRoot.replaceAll('\\', '/')}`, '-C', sourceRoot, 'fetch', '--unshallow', '--filter=blob:none', 'origin', branch], { stdio: 'inherit' });
-  } else {
-    run('git', ['-c', `safe.directory=${sourceRoot.replaceAll('\\', '/')}`, '-C', sourceRoot, 'fetch', '--filter=blob:none', 'origin', branch], { stdio: 'inherit' });
-  }
-
-  const candidates = options.pinned
-    ? JSON.parse(await readFile(channelManifest(channel), 'utf8')).versions
-    : canonicalSnapshots(sourceRoot, 'FETCH_HEAD', channel);
-  const snapshots = snapshotsInRange(candidates, from, to);
+  const pinned = options.pinned ? (await loadCatalog(undefined, { channel })).listVersions() : undefined;
+  const snapshots = selectHistorySnapshots(sourceRoot, { branch, channel, from, to, pinned });
   if (snapshots.length === 0) throw new Error(`No versions found between ${from} and ${to}`);
 
   await withHistoryWorktree(sourceRoot, worktreePrefix, snapshots[0].commit, async (worktreeRoot) => {
