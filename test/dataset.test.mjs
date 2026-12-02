@@ -70,4 +70,25 @@ for (const channel of ['retail', 'forever']) {
       assert.strictEqual(match.entry, current.lookup(name, kind)[0].entry);
     }
   });
+
+  test(`${channel} search ranks an exact namespace system ahead of its members`, async () => {
+    const catalog = await loadCatalog(undefined, { channel });
+    const current = await catalog.store();
+    const [system] = current.search('C_UnitAuras', { limit: 1 });
+    assert.equal(system?.entryKind, 'system');
+    assert.strictEqual(system.entry, current.lookup('C_UnitAuras', 'system')[0].entry);
+
+    for (const kind of ['function', 'event', 'structure']) {
+      const members = current.search('C_AccountStore', { kind });
+      assert.ok(members.some(({ entry }) => entry.namespace === 'C_AccountStore'), kind);
+    }
+  });
+
+  test(`${channel} search ranks an exact global ahead of qualified short names`, async () => {
+    const catalog = await loadCatalog(undefined, { channel });
+    const current = await catalog.store();
+    const matches = current.search('GetInstanceInfo', { kind: 'function', limit: 3 });
+    assert.equal(matches[0]?.entry.fullName, 'GetInstanceInfo');
+    assert.ok(matches.some(({ entry }) => entry.fullName === 'C_Commentator.GetInstanceInfo'));
+  });
 }
