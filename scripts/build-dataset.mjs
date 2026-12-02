@@ -7,7 +7,7 @@ import { channelManifest, channelProfile, matchesChannel } from '../src/channels
 
 import { extractDataset } from './lib/extract-dataset.mjs';
 import { patchVersion, readManifest, updateManifest } from './lib/dataset-manifest.mjs';
-import { writeArchive } from './lib/dataset-archive.mjs';
+import { prepareCatalogArchive, writeArchiveBytes } from './lib/dataset-archive.mjs';
 
 function optionPath(value, name, fallback) {
   if (value === undefined) return fallback;
@@ -122,6 +122,9 @@ export function validateDataset(dataset) {
 async function buildDataset({ channel, sourceRoot, manifestPath, lockPath, options }) {
   const profile = channelProfile(channel);
   const commit = git(sourceRoot, 'rev-parse', 'HEAD');
+  if (options['source-commit'] !== undefined && options['source-commit'] !== commit) {
+    throw new Error(`Source revision ${commit} does not match the requested source commit ${options['source-commit']}`);
+  }
   requireCleanSource(sourceRoot);
   const version = await sourceVersion(sourceRoot, commit, options['client-version'] ?? null);
   const parsedVersion = patchVersion(version);
@@ -164,30 +167,43 @@ async function buildDataset({ channel, sourceRoot, manifestPath, lockPath, optio
   if (git(sourceRoot, 'rev-parse', 'HEAD') !== commit) throw new Error('Source revision changed during extraction');
   requireCleanSource(sourceRoot);
 
+  const manifestRelative = (file) => path.relative(manifestDirectory, file).split(path.sep).join('/');
+  const validatePath = (file) => validateOutputPaths(sourceRoot, file);
+  const priorPath = (file) => file && path.resolve(manifestDirectory, file);
   let resourceMetadata = {};
+  let resourceArchive;
   if (dataset.resources) {
-    await writeArchive(path.join(manifestDirectory, resourceFile), { schemaVersion: 1, source: dataset.source, resources: dataset.resources });
-    resourceMetadata = { resourceFile, resourceCounts: dataset.resources.counts, resourceCoverage: dataset.resources.coverage.status };
+    resourceArchive = await prepareCatalogArchive({
+      output: path.join(manifestDirectory, resourceFile), previous: priorPath(previous?.resourceFile),
+      dataset: { schemaVersion: 1, source: dataset.source, resources: dataset.resources }, validatePath,
+    });
+    resourceMetadata = { resourceFile: manifestRelative(resourceArchive.path), resourceCounts: dataset.resources.counts, resourceCoverage: dataset.resources.coverage.status };
     delete dataset.resources;
   } else if (previous?.commit === commit && previous.resourceFile) {
     const { resourceFile, resourceCounts, resourceCoverage } = previous;
     resourceMetadata = { resourceFile, resourceCounts, resourceCoverage };
   }
-  const bytes = await writeArchive(output, dataset);
+  const archive = await prepareCatalogArchive({
+    output, previous: priorPath(previous?.file), dataset, explicit: options.output !== undefined, validatePath,
+  });
+  await requireDistinctOutputs([
+    manifestPath, archive.path, ...[resourceMetadata.resourceFile, ...retainedArchives].filter(Boolean).map(priorPath),
+  ], lockPath);
+  if (resourceArchive?.write) await writeArchiveBytes(resourceArchive.path, resourceArchive.compressed);
+  if (archive.write) await writeArchiveBytes(archive.path, archive.compressed);
 
-  const relativeFile = path.relative(manifestDirectory, output).split(path.sep).join('/');
   const manifest = await updateManifest(manifestPath, {
     version: parsedVersion.version,
     clientVersion: version,
     build: parsedVersion.build,
     commit,
     commitDate,
-    file: relativeFile,
+    file: manifestRelative(archive.path),
     stats: dataset.stats,
     ...resourceMetadata,
   }, channel);
 
-  console.log(JSON.stringify({ output, manifest: manifestPath, default: manifest.default, bytes, source: dataset.source, stats: dataset.stats, ...resourceMetadata }, null, 2));
+  console.log(JSON.stringify({ output: archive.path, manifest: manifestPath, default: manifest.default, bytes: archive.compressed.length, source: dataset.source, stats: dataset.stats, ...resourceMetadata }, null, 2));
 }
 
 async function main() {
@@ -195,6 +211,7 @@ async function main() {
     options: {
       channel: { type: 'string', default: 'retail' },
       source: { type: 'string' },
+      'source-commit': { type: 'string' },
       manifest: { type: 'string' },
       output: { type: 'string' },
       'client-version': { type: 'string' },

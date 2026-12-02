@@ -27,13 +27,16 @@ function exactNames(entryKind, entry) {
 }
 
 function score(entry, query, entryKind) {
-  const aliases = entryKind ? exactNames(entryKind, entry) : [];
-  const names = [...aliases, entry.name, entry.namespace].filter(Boolean).map(normalized);
-  if (names.includes(query)) return 0;
-  if (names.some((name) => name.startsWith(query))) return 1;
-  if (names.some((name) => name.includes(query))) return 2;
+  const exact = (entryKind ? exactNames(entryKind, entry) : [entry.name]).filter(Boolean).map(normalized);
+  if (exact.includes(query)) return 0;
+  const shortName = entry.name ? normalized(entry.name) : '';
+  if (shortName === query) return 1;
+  const names = [...exact, shortName];
+  if (names.some((name) => name.startsWith(query))) return 2;
+  if (names.some((name) => name.includes(query))) return 3;
+  if (entry.namespace && normalized(entry.namespace).includes(query)) return 4;
   const documentation = (entry.documentation ?? []).join(' ').toLocaleLowerCase('en-US');
-  return documentation.includes(query) ? 3 : Number.POSITIVE_INFINITY;
+  return documentation.includes(query) ? 5 : Number.POSITIVE_INFINITY;
 }
 
 function hasSecurityMetadata(value) {

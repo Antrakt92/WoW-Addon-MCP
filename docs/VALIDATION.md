@@ -1,13 +1,13 @@
-# Validation scope for 0.5.0
+# Validation scope
 
 ## Automated evidence
 
 - The test suite exercises MCP stdio queries, exact-name precedence, security metadata, migration comparisons, source extraction, curated provenance/build gates, and optional runtime data validation.
 - Forever checks cover channel isolation, beta version/build aliases, history, restricted API metadata, Mainline/Camelot source selection, the known partial-resource issue, MCP stdio responses, and runtime observations. See [Forever support](FOREVER.md) for the pinned beta source and its limitations.
 - Default-server checks exercise required per-call selectors, both catalogs, concurrent queries across all single-build tools, exact provenance, invalid channel/build pairs, cross-channel comparisons, and single-channel compatibility mode. Runtime checks load both games and multiple locales in one process, reject duplicate identities, and require locale selection when ambiguous.
-- All 26 resource archives are checked against manifest provenance, actual record counts, and coverage diagnostics. Eleven snapshots from 10.0.0 through 10.2.7 are explicitly partial; 15 from 11.0.0 onward have complete selected-source coverage. Missing/ambiguous includes remain visible instead of being guessed or silently ignored.
+- Every resource archive referenced by either manifest is checked against its provenance, actual record counts, and coverage diagnostics. The Retail snapshots from 10.0.0 through 10.2.7 and the Forever beta snapshot report partial coverage, including explicit missing or ambiguous include diagnostics.
 - During backfill, API output from every pinned checkout was compared with the retained serialized API data. No historical API content changed. Resources moved into separate compressed archives and separate bounded caches.
-- CI tests Node 20, 22, and 24. Node 24 also rebuilds the current Retail and Forever sources deterministically and rebuilds both API-only and partial resources for the oldest pinned Retail source. Intermediate source extraction is covered by the release backfill and archive validation, not 26 upstream checkouts on every CI run.
+- CI tests Node 20, 22, and 24. Node 24 also rebuilds the current Retail and Forever sources deterministically and rebuilds both API-only and partial resources for the oldest pinned Retail source. The release backfill and archive validation cover the intermediate snapshots.
 - The real-addon scenarios in `test/fixtures/addon-scenarios.json` cite pinned WeakAuras source locations and exercise four tool calls covering frame construction/templates and legacy aura migration. They are focused retrieval regressions, not an end-to-end benchmark of an AI successfully modifying and running an addon.
 - Fengari executes the actual collector core with mocked WoW APIs. Tests cover omitted current CVar values, nil versus query failures, explicit requests, Unicode/placeholder preservation, and importer rejection. Fengari's Lua 5.3 environment is not WoW's runtime.
 

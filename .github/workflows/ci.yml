@@ -71,8 +71,9 @@ jobs:
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
           const entry = JSON.parse(readFileSync('data/manifest.json', 'utf8')).versions[0];
+          const rebuilt = JSON.parse(readFileSync('.cache/resource-check/manifest.json', 'utf8')).versions[0];
           assert.ok(readFileSync('data/' + entry.file).equals(readFileSync('.cache/api-check/snapshot.json.gz')), 'Historical API archive drift');
-          assert.ok(readFileSync('data/' + entry.resourceFile).equals(readFileSync('.cache/resource-check/' + entry.resourceFile)), 'Historical resource archive drift');
+          assert.ok(readFileSync('data/' + entry.resourceFile).equals(readFileSync('.cache/resource-check/' + rebuilt.resourceFile)), 'Historical resource archive drift');
           NODE
       - name: Resolve pinned Forever source
         if: matrix.node == 24

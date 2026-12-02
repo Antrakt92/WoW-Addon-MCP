@@ -6,10 +6,35 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { withHistoryWorktree } from '../scripts/build-history.mjs';
+import { prepareCatalogArchive, writeArchive, writeArchiveBytes } from '../scripts/lib/dataset-archive.mjs';
 
 const builder = fileURLToPath(new URL('../scripts/build-dataset.mjs', import.meta.url));
 const updater = fileURLToPath(new URL('../scripts/update-data.mjs', import.meta.url));
 const history = fileURLToPath(new URL('../scripts/build-history.mjs', import.meta.url));
+
+test('preparing a replacement keeps the current archive readable and supports retries', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-replacement-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const output = path.join(root, '12.1.5.json.gz');
+  await writeArchive(output, { build: 70961 });
+  const oldBytes = await readFile(output);
+  const prepare = (dataset, overrides = {}) => prepareCatalogArchive({
+    output, previous: output, dataset, validatePath: async () => {}, ...overrides,
+  });
+  assert.equal((await prepare({ build: 70961 })).write, false);
+  await assert.rejects(prepare({ build: 70962 }, { explicit: true }), /already contains different data/);
+  const next = await prepare({ build: 70962 });
+  assert.notEqual(next.path, output);
+  assert.equal(next.write, true);
+  await assert.rejects(writeArchiveBytes(output, next.compressed), /Archive content conflicts/);
+  await assert.rejects(readFile(`${output}.tmp`), { code: 'ENOENT' });
+  await writeArchiveBytes(next.path, next.compressed);
+  assert.deepEqual(await readFile(output), oldBytes);
+  const retried = await prepare({ build: 70962 });
+  assert.equal(retried.path, next.path);
+  assert.equal(retried.write, false);
+  assert.equal((await prepare({ build: 70962 }, { previous: next.path })).path, next.path);
+});
 
 async function fixture(t, { version = '12.1.5.70961', subject = '12.1.5 (70961)' } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-build-'));
@@ -43,6 +68,14 @@ test('build refuses to label a source revision as a different client build', asy
     assert.ok(result.stderr.includes(documented));
     await assert.rejects(readFile(repo.manifest), { code: 'ENOENT' });
   }
+});
+
+test('build refuses a checkout that moved after the upstream commit was selected', async (t) => {
+  const current = await fixture(t);
+  const result = current.run('--source-commit', '0'.repeat(40));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /does not match the requested source commit/);
+  await assert.rejects(readFile(current.manifest), { code: 'ENOENT' });
 });
 
 test('build refuses dirty source and preflights incompatible manifests and output collisions', async (t) => {

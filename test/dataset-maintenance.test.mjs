@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { refreshSourceCheckout } from '../scripts/update-data.mjs';
+
+async function tempDirectory(t) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-maintenance-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function git(directory, ...args) {
+  return execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();
+}
+
+function commit(directory, subject) {
+  git(directory, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', subject);
+  return git(directory, 'rev-parse', 'HEAD');
+}
+
+test('refresh advances to fetched history and rejects a local-ahead branch', async (t) => {
+  const directory = await tempDirectory(t);
+  const upstream = path.join(directory, 'upstream');
+  const source = path.join(directory, 'source');
+  const origin = pathToFileURL(upstream).href;
+  await mkdir(upstream);
+  git(upstream, 'init', '--quiet', '--initial-branch=live');
+  const first = commit(upstream, 'Initial upstream commit');
+
+  refreshSourceCheckout(source, 'live', origin);
+  assert.equal(git(source, 'rev-parse', 'HEAD'), first);
+  const second = commit(upstream, 'New upstream commit');
+  refreshSourceCheckout(source, 'live', origin);
+  assert.equal(git(source, 'rev-parse', 'HEAD'), second);
+
+  const local = commit(source, 'Local-only commit');
+  assert.throws(() => refreshSourceCheckout(source, 'live', origin), /does not match the fetched live commit/);
+  assert.equal(git(source, 'rev-parse', 'HEAD'), local);
+  assert.equal(git(source, 'status', '--porcelain'), '');
+});
+
+test('API and resource extraction keep the catalog order under a different host collation', async (t) => {
+  const source = await tempDirectory(t);
+  const generated = path.join(source, 'Interface', 'AddOns', 'Blizzard_APIDocumentationGenerated');
+  const addon = path.join(source, 'Interface', 'AddOns', 'Example');
+  await mkdir(generated, { recursive: true });
+  await mkdir(addon, { recursive: true });
+  await writeFile(path.join(generated, 'Example.lua'), `
+    local Example = {
+      Name = "Example",
+      Functions = {{ Name = "ZItem" }, { Name = "ÖItem" }},
+    }
+  `);
+  await writeFile(path.join(addon, 'Example.toc'), 'Example.xml\n');
+  await writeFile(path.join(addon, 'Example.xml'), '<Ui><Frame name="ZItem"/><Frame name="ÖItem"/></Ui>');
+
+  const entrypoint = new URL('../scripts/lib/extract-dataset.mjs', import.meta.url);
+  const script = `
+    // Windows Node does not take its default ICU locale from LC_ALL.
+    const defaultCompare = String.prototype.localeCompare;
+    String.prototype.localeCompare = function (other, locale = 'sv-SE', options) {
+      return defaultCompare.call(this, other, locale, options);
+    };
+    const DefaultCollator = Intl.Collator;
+    Intl.Collator = class extends DefaultCollator {
+      constructor(locale = 'sv-SE', options) { super(locale, options); }
+    };
+    const { extractDataset } = await import(${JSON.stringify(entrypoint.href)});
+    const snapshot = await extractDataset(process.argv[1], {});
+    console.log(JSON.stringify({
+      api: snapshot.functions.map((entry) => entry.name),
+      resources: snapshot.resources.entries.map((entry) => entry.name),
+    }));
+  `;
+  const extracted = JSON.parse(execFileSync(process.execPath,
+    ['--input-type=module', '--eval', script, source], { encoding: 'utf8' }));
+  assert.deepEqual(extracted, { api: ['ÖItem', 'ZItem'], resources: ['ÖItem', 'ZItem'] });
+});

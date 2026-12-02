@@ -170,13 +170,14 @@ test('default MCP exposes both channels with required per-call targets and no im
     assert.equal((await client.callTool({ name: 'get_api_history', arguments: { name: 'GetTime', channel: 'forever', from_version: retail.entry().version } })).isError, true);
 
     const target = { from_channel: 'retail', from_version: retail.entry().clientVersion, to_channel: 'forever', to_version: forever.entry().clientVersion };
+    const historicalTarget = { ...target, from_version: retail.entry('12.1.5').clientVersion };
     for (const [name, args] of [['compare_api', { name: 'C_GamepadTargeting.Enable' }], ['diff_versions', { namespace: 'C_GamepadTargeting' }]]) {
-      const result = await call(name, { ...args, ...target });
+      const result = await call(name, { ...args, ...historicalTarget });
       assert.match(result, /Cross-channel comparison/);
-      assert.ok(result.includes(retail.entry().clientVersion));
+      assert.ok(result.includes(historicalTarget.from_version));
       assert.ok(result.includes(forever.entry().clientVersion));
-      assert.match(result, /added/);
-      const { to_channel, ...incomplete } = target;
+      assert.match(result, name === 'compare_api' ? /^Status: added$/m : /\(added [1-9]\d*,/);
+      const { to_channel, ...incomplete } = historicalTarget;
       assert.equal((await client.callTool({ name, arguments: { ...args, ...incomplete } })).isError, true);
     }
 
@@ -328,14 +329,14 @@ test('CLI can inspect catalog builds while configured runtime data is unavailabl
 });
 
 test('cross-channel comparisons preserve direction, exact identities, and target restrictions', async () => {
-  const forward = await compareApi(retail, 'C_GamepadTargeting.Enable', 'latest', 'latest', 'function', forever);
+  const forward = await compareApi(retail, 'C_GamepadTargeting.Enable', '12.1.5', 'latest', 'function', forever);
   assert.equal(forward.comparisons[0].status, 'added');
-  const reverse = await compareApi(forever, 'C_GamepadTargeting.Enable', 'latest', 'latest', 'function', retail);
+  const reverse = await compareApi(forever, 'C_GamepadTargeting.Enable', 'latest', '12.1.5', 'function', retail);
   assert.equal(reverse.comparisons[0].status, 'removed');
   const restricted = await compareApi(retail, 'C_UnitAuras.GetAuraDataByIndex', 'latest', 'latest', 'function', forever);
   assert.equal(restricted.comparisons[0].before.metadata.RequiresUnitAuraAccess, true);
   assert.equal(restricted.comparisons[0].after.metadata.RequiresUnitAuraAccess, true);
-  const diff = await diffVersions(retail, 'latest', 'latest', { toCatalog: forever, namespace: 'C_GamepadTargeting' });
+  const diff = await diffVersions(retail, '12.1.5', 'latest', { toCatalog: forever, namespace: 'C_GamepadTargeting' });
   assert.ok(diff.counts.added > 0);
   assert.equal(diff.from.channel, 'retail');
   assert.equal(diff.to.channel, 'forever');

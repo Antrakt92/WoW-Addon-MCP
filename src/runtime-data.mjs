@@ -5,6 +5,8 @@ import { matchesChannel } from './channels.mjs';
 
 const name = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.:$\/-]+$/);
 const names = z.array(name).max(2000).refine((values) => new Set(values).size === values.length, 'Duplicate requested name');
+const localizedNames = names.refine((values) => values.every((value) => /^[A-Z][A-Z0-9_]*$/.test(value)),
+  'Localized keys must be explicit uppercase names');
 const flag = z.boolean();
 const dimension = z.number().finite().nonnegative();
 const coordinate = z.number().finite();
@@ -18,7 +20,7 @@ export const runtimeSchema = z.object({
     collectorVersion: z.literal('1'),
     capturedAt: z.string().datetime(), interfaceVersion: z.number().int().positive(), projectId: z.literal([1, 18]),
   }).strict(),
-  requested: z.object({ cvars: names, atlases: names, symbols: names, globalStrings: names }).strict(),
+  requested: z.object({ cvars: names, atlases: names, symbols: names, globalStrings: localizedNames }).strict(),
   records: z.object({
     cvars: z.array(z.object({ name, defaultValue: z.string().max(65536),
       isStoredServerAccount: flag, isStoredServerCharacter: flag, isLockedFromUser: flag, isSecure: flag, isReadOnly: flag }).strict()).max(2000),
@@ -89,7 +91,13 @@ export async function loadRuntimeSnapshots(files) {
   if (paths.some((file) => !file || (typeof file === 'string' && !file.trim()))) {
     throw new TypeError('Each configured file requires a non-empty runtime snapshot path');
   }
-  const snapshots = await Promise.all(paths.map(loadRuntimeData));
+  const snapshots = await Promise.all(paths.map(async (file) => {
+    try {
+      return await loadRuntimeData(file);
+    } catch (error) {
+      throw new Error(`Could not load runtime snapshot "${file}": ${error.message}`, { cause: error });
+    }
+  }));
   const identities = new Set();
   for (const snapshot of snapshots) {
     const { channel, clientVersion, locale } = snapshot.source;

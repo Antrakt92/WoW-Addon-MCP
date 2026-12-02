@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "channel": "retail",
-  "default": "12.1.5",
+  "default": "12.1.7",
   "versions": [
     {
       "version": "10.0.0",
@@ -729,6 +729,33 @@
         "frame": 2635,
         "cvar": 281,
         "atlas": 3184
+      },
+      "resourceCoverage": "complete"
+    },
+    {
+      "version": "12.1.7",
+      "clientVersion": "12.1.7.71240",
+      "build": "71240",
+      "commit": "b742986394310dcfa430a38362b9a36bd3b30d4e",
+      "commitDate": "2026-12-02T03:46:10Z",
+      "file": "retail/12.1.7.json.gz",
+      "stats": {
+        "systems": 649,
+        "functions": 5202,
+        "methods": 1488,
+        "events": 1821,
+        "enumerations": 910,
+        "structures": 869,
+        "widgets": 93
+      },
+      "resourceFile": "resources/12.1.7.json.gz",
+      "resourceCounts": {
+        "symbol": 61213,
+        "template": 3711,
+        "mixin": 3446,
+        "frame": 2668,
+        "cvar": 301,
+        "atlas": 3233
       },
       "resourceCoverage": "complete"
     }
