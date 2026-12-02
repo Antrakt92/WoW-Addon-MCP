@@ -5,12 +5,58 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { withHistoryWorktree } from '../scripts/build-history.mjs';
+import { snapshotsInRange, withHistoryWorktree } from '../scripts/build-history.mjs';
 import { prepareCatalogArchive, writeArchive, writeArchiveBytes } from '../scripts/lib/dataset-archive.mjs';
 
 const builder = fileURLToPath(new URL('../scripts/build-dataset.mjs', import.meta.url));
 const updater = fileURLToPath(new URL('../scripts/update-data.mjs', import.meta.url));
 const history = fileURLToPath(new URL('../scripts/build-history.mjs', import.meta.url));
+
+test('history accepts patch and exact-build bounds without excluding the selected build', () => {
+  const prior = { version: '12.1.0', build: '70100' };
+  const current = { version: '12.1.5', build: '70961' };
+  const later = { version: '12.1.7', build: '71240' };
+  const snapshots = [prior, current, later];
+  assert.deepEqual(snapshotsInRange(snapshots, '12.1.5', '12.1.5'), [current]);
+  assert.deepEqual(snapshotsInRange(snapshots, '12.1.5.70961', '12.1.5.70961'), [current]);
+  assert.deepEqual(snapshotsInRange(snapshots, '12.1.5.70961', '12.1.5'), [current]);
+  assert.deepEqual(snapshotsInRange(snapshots, '12.1.5.70962', '12.1.7'), [later]);
+  assert.deepEqual(snapshotsInRange(snapshots, '12.1.0', '12.1.5.70960'), [prior]);
+});
+
+test('manifest rename failure keeps the old catalog readable and allows a retry', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-manifest-retry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = path.join(root, 'manifest.json');
+  const helper = new URL('../scripts/lib/dataset-manifest.mjs', import.meta.url).href;
+  const before = JSON.stringify({ schemaVersion: 1, channel: 'retail', default: '12.1.5',
+    versions: [{ version: '12.1.5', clientVersion: '12.1.5.70961' }] });
+  await writeFile(manifest, before);
+  const script = [
+    "import assert from 'node:assert/strict';",
+    "import fs from 'node:fs/promises';",
+    "import { syncBuiltinESMExports } from 'node:module';",
+    "const manifest = process.argv[1];",
+    "const rename = fs.rename;",
+    "let fail = true;",
+    "fs.rename = async (...args) => { if (fail) throw new Error('injected rename failure'); return rename(...args); };",
+    "syncBuiltinESMExports();",
+    "const { updateManifest } = await import(process.argv[2]);",
+    "const entry = { version: '12.1.5', clientVersion: '12.1.5.70963' };",
+    "const before = await fs.readFile(manifest, 'utf8');",
+    "await fs.writeFile(manifest + '.tmp', 'other owner');",
+    "await assert.rejects(updateManifest(manifest, entry), { code: 'EEXIST' });",
+    "assert.equal(await fs.readFile(manifest + '.tmp', 'utf8'), 'other owner');",
+    "await fs.unlink(manifest + '.tmp');",
+    "await assert.rejects(updateManifest(manifest, entry), /injected rename failure/);",
+    "assert.equal(await fs.readFile(manifest, 'utf8'), before);",
+    "await assert.rejects(fs.access(manifest + '.tmp'), { code: 'ENOENT' });",
+    "fail = false;",
+    "assert.equal((await updateManifest(manifest, entry)).versions[0].clientVersion, entry.clientVersion);",
+  ].join('\n');
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script, manifest, helper], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
 
 test('preparing a replacement keeps the current archive readable and supports retries', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-replacement-'));
