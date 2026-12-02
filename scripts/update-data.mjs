@@ -21,7 +21,7 @@ const normalizedOrigin = (origin) => origin.replace(/\/$/, '').replace(/\.git$/,
 
 export function refreshSourceCheckout(sourceRoot, branch, expectedOrigin = repository) {
   const safeRoot = sourceRoot.replaceAll('\\', '/');
-  const gitArgs = ['-c', `safe.directory=${safeRoot}`, '-C', sourceRoot];
+  const gitArgs = ['--no-replace-objects', '-c', `safe.directory=${safeRoot}`, '-C', sourceRoot];
   const readGit = (...args) => run('git', [...gitArgs, ...args]);
   const runGit = (...args) => run('git', [...gitArgs, ...args], { stdio: 'inherit' });
   if (!existsSync(path.join(sourceRoot, '.git'))) {

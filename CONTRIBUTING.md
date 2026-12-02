@@ -19,7 +19,7 @@ Generated snapshots and `data/manifest.json` are committed intentionally. Do not
 
 `npm run data:update -- --channel forever --allow-partial-resources` refreshes Forever beta from Gethe's `forever` branch into the separate `data/forever/` manifest and archives. The explicit partial-resource flag records the known EquipmentFlyout include ambiguity; tests reject unreviewed additional gaps. Never insert Forever versions into the Retail manifest. See [Forever support](docs/FOREVER.md) for the supported client family and remaining in-client checks.
 
-`npm run data:history` rebuilds API snapshots from upstream Git history. Use `--from` and `--to` to limit the range, and `--pinned` to retain manifest commits instead of selecting newer patch commits. The command requires the Gethe repository at `.cache/wow-ui-source` and temporarily checks out historical commits under `.cache/`.
+`npm run data:history` rebuilds API snapshots from upstream Git history. Use `--from` and `--to` with patch versions or full client builds to limit the range, and `--pinned` to retain manifest commits instead of selecting newer patch commits. Full-build bounds filter the chosen snapshot for each patch. For a superseded build, run `data:build` with that exact source checkout and a separate `--manifest`. The command requires the Gethe repository at `.cache/wow-ui-source` and temporarily checks out historical commits under `.cache/`.
 
 History builds accept `--channel forever`, using `.cache/wow-ui-forever` and the Forever manifest. History and latest selection remain local to each channel.
 

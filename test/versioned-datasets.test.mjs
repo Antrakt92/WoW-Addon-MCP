@@ -135,16 +135,20 @@ test('refuses to serve archives with inconsistent build provenance or incomplete
     { ...api, source: { ...api.source, patch: '12.1.999' } },
     { ...api, source: { ...api.source, build: '1' } },
     { ...api, widgets: undefined },
+    { ...api, functions: api.functions.slice(1) },
   ]) {
     await writeArchive(file, invalid);
-    await assert.rejects(catalog().store(), /Unsupported API snapshot schema|Invalid API snapshot|API snapshot does not match/);
+    await assert.rejects(catalog().store(), /Unsupported API snapshot schema|Invalid API snapshot|API snapshot does not match|API snapshot statistics do not match/);
   }
   for (const invalid of [
     { ...resource, source: { ...resource.source, patch: '12.1.999' } },
     { ...resource, resources: undefined },
+    { ...resource, resources: { ...resource.resources, entries: [] } },
+    { ...resource, resources: { ...resource.resources,
+      entries: [{ ...resource.resources.entries[0], sourceLine: 0 }, ...resource.resources.entries.slice(1)] } },
   ]) {
     await writeArchive(resourceFile, invalid);
-    await assert.rejects(catalog().lookupResources('CreateFrame'), /Resource snapshot does not match|Invalid resource snapshot/);
+    await assert.rejects(catalog().lookupResources('CreateFrame'), /Resource snapshot does not match|Invalid resource snapshot|Resource snapshot counts do not match/);
   }
   await writeArchive(file, api);
   await writeArchive(resourceFile, resource);

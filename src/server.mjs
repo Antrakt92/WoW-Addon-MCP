@@ -345,7 +345,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     description: 'Get a ScriptObject or FrameXML intrinsic widget and its public methods in one patch in the selected channel.',
     annotations: READ_ONLY,
     inputSchema: {
-      name: z.string().trim().min(1).describe('Widget name such as Frame, AuraButton, or AuraContainer'),
+      name: z.string().trim().min(1).describe('Public widget name or unambiguous Blizzard ScriptObject name, such as Slider or SimpleSliderAPI'),
       ...selection,
       include_inherited: z.boolean().default(true).describe('Include methods inherited from documented parent widgets'),
     },
@@ -427,7 +427,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     inputSchema: {
       ...comparisonSelection,
       kind: z.enum(KINDS).optional().describe('Optional result category'),
-      namespace: z.string().optional().describe('Optional exact C_ namespace'),
+      namespace: z.string().trim().min(1).optional().describe('Optional exact C_ namespace'),
       change: changeKind.or(z.literal('all')).default('all').describe('Change type filter'),
       limit: z.number().int().min(1).max(100).default(50).describe('Maximum listed changes'),
       offset: z.number().int().min(0).default(0).describe('Start at nextOffset from the previous response with the same targets and filters'),

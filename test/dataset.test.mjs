@@ -93,6 +93,14 @@ for (const channel of ['retail', 'forever']) {
   test(`${channel} resolves Blizzard ScriptObject method aliases with canonical signatures`, async () => {
     const catalog = await loadCatalog(undefined, { channel });
     const current = await catalog.store();
+    const slider = current.widget('Slider', false);
+    for (const owner of ['SimpleSlider', 'SimpleSliderAPI']) {
+      assert.strictEqual(current.widget(owner, false), slider);
+      assert.strictEqual(current.lookup(owner, 'widget', { allowShortNames: false })[0]?.entry, slider);
+      assert.strictEqual(current.search(owner, { kind: 'widget', limit: 1 })[0]?.entry, slider);
+      assert.ok(current.widget(owner).methods.some((method) => method.fullName === 'ScriptRegion:SetScript'));
+      assert.deepEqual(current.restrictions(`${owner}.SetOrientation`), current.restrictions('Slider:SetOrientation'));
+    }
     for (const [method, argument] of [
       ['SetOrientation', { Name: 'orientation', Type: 'Orientation', Nilable: false }],
       ['SetThumbTexture', { Name: 'asset', Type: 'TextureAsset', Nilable: false }],
@@ -133,17 +141,21 @@ test('preserves exact namespace declarations and declines ambiguous ScriptObject
   const slider = store.widget('Slider', false);
   const orientation = store.lookup('Slider:SetOrientation', 'function')[0].entry;
   const namespaceFunction = { ...orientation, fullName: 'SimpleSliderAPI.SetOrientation',
-    namespace: 'SimpleSliderAPI', owner: null, kind: 'function' };
+    namespace: 'SimpleSliderAPI', owner: null, kind: 'function', metadata: {} };
   const shadowed = new WowApiStore({ ...store.dataset,
     functions: [...store.dataset.functions, namespaceFunction] });
   assert.strictEqual(shadowed.lookup('SimpleSliderAPI.SetOrientation', 'function')[0].entry, namespaceFunction);
   assert.strictEqual(shadowed.search('SimpleSliderAPI.SetOrientation', { limit: 1 })[0].entry, namespaceFunction);
   assert.strictEqual(shadowed.lookup('SimpleSliderAPI:SetOrientation', 'function')[0]?.entry, orientation);
+  assert.deepEqual(shadowed.restrictions('SimpleSliderAPI.SetOrientation'), []);
+  assert.deepEqual(shadowed.restrictions('SimpleSliderAPI:SetOrientation'), [orientation]);
 
   const ambiguous = new WowApiStore({ ...store.dataset, widgets: [...store.dataset.widgets,
     { ...slider, name: 'AnotherSlider' }] });
   assert.deepEqual(ambiguous.lookup('SimpleSlider.SetOrientation', 'function'), []);
   assert.deepEqual(ambiguous.lookup('SimpleSliderAPI.SetOrientation', 'function'), []);
+  assert.deepEqual(ambiguous.lookup('SimpleSliderAPI', 'widget'), []);
+  assert.equal(ambiguous.widget('SimpleSliderAPI'), undefined);
   assert.ok(!ambiguous.search('SimpleSliderAPI.SetOrientation', { kind: 'function' }).some(({ rank }) => rank === 0));
   assert.strictEqual(ambiguous.lookup('Slider.SetOrientation', 'function')[0]?.entry, orientation);
 });

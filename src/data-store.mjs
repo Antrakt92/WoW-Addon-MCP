@@ -86,11 +86,11 @@ export class WowApiStore {
         entryKind, entry, rank: score(entry, needle, entryKind),
       })))
       .filter((result) => Number.isFinite(result.rank));
-    if ((!kind || kind === 'function') && !matches.some((match) => match.rank === 0)) {
-      const method = this.#widgetMethod(needle);
-      if (method) {
-        matches = matches.filter(({ entryKind, entry }) => entryKind !== 'function' || entry.fullName !== method.fullName);
-        matches.push({ entryKind: 'function', entry: method, rank: 0 });
+    if (!matches.some((match) => match.rank === 0)) {
+      const alias = this.#widgetAliasMatch(needle, kind);
+      if (alias) {
+        matches = matches.filter(({ entryKind, entry }) => entryKind !== alias.entryKind || entry !== alias.entry);
+        matches.push({ ...alias, rank: 0 });
       }
     }
     return matches
@@ -101,20 +101,26 @@ export class WowApiStore {
   #widgetMethod(name) {
     const separator = name.search(/[.:]/);
     if (separator === -1) return undefined;
-    const owner = name.slice(0, separator).trim();
-    let widget = this.widget(owner);
-    if (!widget) {
-      const aliases = this.dataset.widgets.filter((entry) => {
-        const blizzardName = entry.metadata?.BlizzardSystemName;
-        if (typeof blizzardName !== 'string') return false;
-        const alias = normalized(blizzardName);
-        return alias === owner || alias.replace(/api$/, '') === owner;
-      });
-      if (aliases.length === 1) widget = this.widget(aliases[0].name);
-    }
+    const widget = this.widget(name.slice(0, separator));
     const methodName = name.slice(separator + 1).trim();
     const method = widget?.methods.find((entry) => normalized(entry.name) === methodName);
     return method && (this.dataset.functions.find((entry) => entry.fullName === method.fullName) ?? method);
+  }
+
+  #widgetAliasMatch(needle, kind) {
+    if (!kind || kind === 'function') {
+      const method = this.#widgetMethod(needle);
+      if (method) return { entryKind: 'function', entry: method };
+    }
+    if (!kind || kind === 'widget') {
+      const aliases = this.dataset.widgets.filter((widget) => {
+        const blizzardName = widget.metadata?.BlizzardSystemName;
+        if (typeof blizzardName !== 'string') return false;
+        const alias = normalized(blizzardName);
+        return alias === needle || alias.replace(/api$/, '') === needle;
+      });
+      if (aliases.length === 1) return { entryKind: 'widget', entry: aliases[0] };
+    }
   }
 
   lookup(name, kind, { allowShortNames = true } = {}) {
@@ -132,9 +138,9 @@ export class WowApiStore {
       }
     }
     if (exact.length) return exact;
-    if (short.length === 0 && (!kind || kind === 'function')) {
-      const method = this.#widgetMethod(needle);
-      if (method) return [{ entryKind: 'function', entry: method }];
+    if (short.length === 0) {
+      const alias = this.#widgetAliasMatch(needle, kind);
+      if (alias) return [alias];
     }
     return short;
   }
@@ -176,7 +182,8 @@ export class WowApiStore {
   }
 
   restrictions(query = '', limit = 50) {
-    const needle = normalized(query.trim());
+    const exact = query.trim() && this.lookup(query, 'function', { allowShortNames: false })[0]?.entry.fullName;
+    const needle = normalized(exact || query.trim());
     return this.dataset.functions
       .filter((entry) => hasSecurityMetadata(entry.metadata) || entry.arguments.some(hasSecurityMetadata) || entry.returns.some(hasSecurityMetadata))
       .filter((entry) => !needle || normalized(`${entry.fullName} ${(entry.documentation ?? []).join(' ')}`).includes(needle))
@@ -212,6 +219,21 @@ function matchesCounts(expected, actual, fields) {
   });
 }
 
+function validateApiCounts(dataset, entry) {
+  const actual = {
+    systems: dataset.systems.length, functions: 0, methods: 0, events: dataset.events.length,
+    enumerations: dataset.enumerations.length, structures: dataset.structures.length, widgets: dataset.widgets.length,
+  };
+  for (const api of dataset.functions) {
+    if (api?.kind === 'function') actual.functions += 1;
+    else if (api?.kind === 'method') actual.methods += 1;
+    else throw new Error('Invalid API snapshot callable entry');
+  }
+  if (!matchesCounts(dataset.stats, actual, API_STATS) || !matchesCounts(entry.stats, actual, API_STATS)) {
+    throw new Error('API snapshot statistics do not match the stored entries or dataset manifest');
+  }
+}
+
 function validateResourceIndex(resources, entry) {
   if (!Array.isArray(resources?.entries)) throw new Error('Invalid resource snapshot entries');
   const status = resources.coverage?.status;
@@ -219,8 +241,20 @@ function validateResourceIndex(resources, entry) {
     || (entry.resourceCoverage !== undefined && entry.resourceCoverage !== status)) {
     throw new Error('Resource snapshot coverage does not match the dataset manifest');
   }
-  if (!matchesCounts(entry.resourceCounts, resources.counts, RESOURCE_COUNTS)) {
-    throw new Error('Resource snapshot counts do not match the dataset manifest');
+  const names = new Map(RESOURCE_COUNTS.map((kind) => [kind, new Set()]));
+  for (const resource of resources.entries) {
+    const category = names.get(resource?.kind);
+    if (!category || typeof resource.name !== 'string' || !resource.name.trim()
+      || typeof resource.sourceKind !== 'string' || !resource.sourceKind.trim()
+      || typeof resource.sourceFile !== 'string' || !resource.sourceFile.trim()
+      || !Number.isSafeInteger(resource.sourceLine) || resource.sourceLine < 1) {
+      throw new Error('Invalid resource snapshot source record');
+    }
+    category.add(resource.name);
+  }
+  const actual = Object.fromEntries([...names].map(([kind, values]) => [kind, values.size]));
+  if (!matchesCounts(resources.counts, actual, RESOURCE_COUNTS) || !matchesCounts(entry.resourceCounts, actual, RESOURCE_COUNTS)) {
+    throw new Error('Resource snapshot counts do not match the stored entries or dataset manifest');
   }
 }
 
@@ -352,9 +386,7 @@ export class DatasetCatalog {
     return this.#readSnapshot(entry.version, this.cache, this.#apiLoads, async () => {
       const store = await loadStore(this.datasetPath(entry));
       if (!matchesSnapshot(store.dataset.source, entry)) throw new Error('API snapshot does not match the selected channel and build');
-      if (!matchesCounts(entry.stats, store.dataset.stats, API_STATS)) {
-        throw new Error('API snapshot statistics do not match the dataset manifest');
-      }
+      validateApiCounts(store.dataset, entry);
       return store;
     });
   }

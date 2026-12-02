@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { open, readFile, rename, unlink } from 'node:fs/promises';
 import { channelProfile, matchesChannel } from '../../src/channels.mjs';
 
 export function patchVersion(clientVersion) {
@@ -42,7 +42,23 @@ export async function updateManifest(manifestPath, entry, channel = 'retail') {
     versions,
   };
   const temporary = `${manifestPath}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(updated, null, 2)}\n`, { flag: 'wx' });
-  await rename(temporary, manifestPath);
+  const handle = await open(temporary, 'wx');
+  try {
+    try {
+      await handle.writeFile(`${JSON.stringify(updated, null, 2)}\n`);
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, manifestPath);
+  } catch (error) {
+    try {
+      await unlink(temporary);
+    } catch (cleanupError) {
+      if (cleanupError.code !== 'ENOENT') {
+        throw new Error(`${error.message}; could not remove temporary manifest: ${cleanupError.message}`, { cause: error });
+      }
+    }
+    throw error;
+  }
   return updated;
 }
