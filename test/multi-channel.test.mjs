@@ -126,6 +126,12 @@ test('default MCP exposes both channels with required per-call targets and no im
       const widget = await call('get_widget_methods', { ...target, name: 'Frame' });
       assert.match(widget, /Inherits:/);
       assert.match(widget, /Frame:GetBoundsRect\(\).*ConditionalSecret/);
+      const slider = await call('get_widget_methods', { ...target, name: 'SimpleSliderAPI', include_inherited: false });
+      assert.match(slider, /Slider:SetOrientation\(orientation: Orientation\)/);
+      assert.doesNotMatch(slider, /ScriptRegion:SetScript/);
+      const restrictions = await call('search_restrictions', { ...target, query: 'SimpleSlider.SetOrientation' });
+      assert.match(restrictions, /Slider:SetOrientation/);
+      assert.match(restrictions, /SecretArguments/);
       const absentNamespace = await call('get_namespace', { ...target, namespace: 'C_NoSuchNamespace' });
       assert.match(absentNamespace, /No matching namespace.*search_api/);
     }
@@ -170,6 +176,7 @@ test('default MCP exposes both channels with required per-call targets and no im
     assert.equal((await client.callTool({ name: 'get_api_history', arguments: { name: 'GetTime', channel: 'forever', from_version: retail.entry().version } })).isError, true);
 
     const target = { from_channel: 'retail', from_version: retail.entry().clientVersion, to_channel: 'forever', to_version: forever.entry().clientVersion };
+    assert.equal((await client.callTool({ name: 'diff_versions', arguments: { ...target, namespace: ' ' } })).isError, true);
     const historicalTarget = { ...target, from_version: retail.entry('12.1.5').clientVersion };
     for (const [name, args] of [['compare_api', { name: 'C_GamepadTargeting.Enable' }], ['diff_versions', { namespace: 'C_GamepadTargeting' }]]) {
       const result = await call(name, { ...args, ...historicalTarget });
