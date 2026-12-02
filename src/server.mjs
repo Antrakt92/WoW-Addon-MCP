@@ -40,11 +40,21 @@ const catalogEntry = z.object({
 const batchStatus = z.enum(['found', 'short_name_only', 'curated', 'missing']);
 const changeKind = z.enum(['added', 'removed', 'changed']);
 const diffTarget = datasetIdentity.extend({ version: z.string(), build: z.string() });
+const sourceLocation = z.object({
+  sourceKind: z.string(),
+  sourceFile: z.string().min(1),
+  sourceLine: z.number().int().positive(),
+  sourceUrl: z.string(),
+});
 const sourceEvidenceSchema = z.object({
   status: z.enum(['source_matches', 'no_source_match', 'source_unavailable', 'source_error']),
   coverage: z.enum(['complete', 'partial', 'unknown']),
   totalMatches: z.number().int().nonnegative(),
-  matches: z.array(z.object({ sourceKind: z.string(), sourceUrl: z.string() })),
+  matches: z.array(sourceLocation),
+});
+const sourceComparisonSide = z.object({
+  declaration: z.enum(['blizzard_documentation', 'catalog_only', 'not_cataloged']),
+  sourceEvidence: sourceEvidenceSchema,
 });
 
 function textResponse(text) {
@@ -62,26 +72,43 @@ function lookup(store, curated, info, name, kind) {
   return { status: matches.length ? 'short_name_only' : 'missing', matches };
 }
 
-async function apiSourceEvidence(catalog, info, name, kind, status) {
-  if ((kind && kind !== 'function') || (status !== 'missing' && status !== 'short_name_only')) return undefined;
-  let resources;
+async function apiSourceEvidence(catalog, info, name) {
   try {
-    resources = await catalog.lookupResources(name, { version: info.clientVersion, kind: 'symbol', exact: true, limit: 3 });
+    const resources = await catalog.lookupResources(name, { version: info.clientVersion, kind: 'symbol', exact: true, limit: 3 });
+    if (!resources.available) {
+      return { status: 'source_unavailable', coverage: 'unknown', totalMatches: 0, matches: [] };
+    }
+    return {
+      status: resources.total ? 'source_matches' : 'no_source_match',
+      coverage: resources.coverage?.status ?? 'unknown',
+      totalMatches: resources.total,
+      matches: resources.entries.map((entry) => sourceLocation.parse(withResourceLink(entry, info.commit))),
+    };
   } catch {
     return { status: 'source_error', coverage: 'unknown', totalMatches: 0, matches: [] };
   }
-  if (!resources.available) {
-    return { status: 'source_unavailable', coverage: 'unknown', totalMatches: 0, matches: [] };
+}
+
+function needsSourceEvidence(kind, status) {
+  return (!kind || kind === 'function') && (status === 'missing' || status === 'short_name_only');
+}
+
+async function compareSourceNames(names, fromCatalog, from, toCatalog, to) {
+  const [before, after] = await Promise.all([fromCatalog.store(from.version), toCatalog.store(to.version)]);
+  async function side(catalog, info, store, name) {
+    const exact = store.lookup(name, 'function', { allowShortNames: false });
+    const documented = exact.some(({ entry }) => entry.sourceKind === 'blizzard-documentation');
+    return {
+      declaration: documented ? 'blizzard_documentation' : exact.length ? 'catalog_only' : 'not_cataloged',
+      sourceEvidence: await apiSourceEvidence(catalog, info, name),
+    };
   }
-  return {
-    status: resources.total ? 'source_matches' : 'no_source_match',
-    coverage: resources.coverage?.status ?? 'unknown',
-    totalMatches: resources.total,
-    matches: resources.entries.map((entry) => {
-      const { sourceKind, sourceUrl } = withResourceLink(entry, info.commit);
-      return { sourceKind, sourceUrl };
-    }),
-  };
+  return Promise.all(names.map(async (name) => {
+    const [oldSource, newSource] = await Promise.all([
+      side(fromCatalog, from, before, name), side(toCatalog, to, after, name),
+    ]);
+    return { name, from: oldSource, to: newSource };
+  }));
 }
 
 export async function createServer({ manifestPath, channel: restrictedChannel, packageVersion, runtimeDataPath = process.env.WOW_API_RUNTIME_DATA } = {}) {
@@ -191,7 +218,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
       return textResponse(`Dataset: ${datasetLabel(info)}\n\nCommunity-curated engine contract; separate from generated Blizzard documentation.\n\n${JSON.stringify(result.supplemental, null, 2)}`);
     }
     const text = formatMatches(result.matches, info);
-    const evidence = await apiSourceEvidence(catalog, info, name, kind, result.status);
+    const evidence = needsSourceEvidence(kind, result.status) ? await apiSourceEvidence(catalog, info, name) : undefined;
     return textResponse(evidence ? `${text}\n\n${formatApiSourceEvidence(evidence)}` : text);
   });
 
@@ -229,7 +256,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
         const store = await catalog.store(info.version);
         const results = await Promise.all(names.map(async (name) => {
           const { status, matches = [], supplemental } = lookup(store, curated, info, name, kind);
-          const sourceEvidence = await apiSourceEvidence(catalog, info, name, kind, status);
+          const sourceEvidence = needsSourceEvidence(kind, status) ? await apiSourceEvidence(catalog, info, name) : undefined;
           return {
             name, status, totalMatches: matches.length,
             matches: matches.slice(0, 5).map(({ entryKind, entry }) => ({
@@ -395,7 +422,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
   )));
 
   server.registerTool('diff_versions', {
-    description: 'List APIs added, removed, or structurally changed between two explicit targets. Apply optional kind, namespace, and change filters before paging with offset and nextOffset.',
+    description: 'List APIs added, removed, or structurally changed between two explicit targets. Apply optional kind, namespace, and change filters before paging with offset and nextOffset. Use source_names for separate FrameXML evidence about exact function names on both targets.',
     annotations: READ_ONLY,
     inputSchema: {
       ...comparisonSelection,
@@ -404,20 +431,28 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
       change: changeKind.or(z.literal('all')).default('all').describe('Change type filter'),
       limit: z.number().int().min(1).max(100).default(50).describe('Maximum listed changes'),
       offset: z.number().int().min(0).default(0).describe('Start at nextOffset from the previous response with the same targets and filters'),
+      source_names: z.array(z.string().trim().min(1).max(256)).min(1).max(8).optional()
+        .describe('Exact function names to check separately in the FrameXML index, including names with no catalog change'),
     },
     outputSchema: {
       from: diffTarget, to: diffTarget,
       counts: z.object({ added: z.number(), removed: z.number(), changed: z.number() }),
       total: z.number(), matching: z.number(), offset: z.number(), nextOffset: z.number().nullable(),
       changes: z.array(z.object({ entryKind: z.enum(KINDS), identity: z.string(), status: changeKind })),
+      sourceComparisons: z.array(z.object({ name: z.string(), from: sourceComparisonSide, to: sourceComparisonSide })).optional(),
     },
-  }, async ({ from_channel, from_version, to_channel, to_version, kind, namespace, change, limit, offset }) => {
-    const result = await diffVersions(selectCatalog(from_channel), from_version, to_version,
-      { kind, namespace, change, limit, offset, toCatalog: selectCatalog(to_channel) });
+  }, async ({ from_channel, from_version, to_channel, to_version, kind, namespace, change, limit, offset, source_names }) => {
+    const fromCatalog = selectCatalog(from_channel);
+    const toCatalog = selectCatalog(to_channel);
+    const result = await diffVersions(fromCatalog, from_version, to_version,
+      { kind, namespace, change, limit, offset, toCatalog });
+    const sourceComparisons = source_names
+      ? await compareSourceNames(source_names, fromCatalog, result.from, toCatalog, result.to) : undefined;
     const target = ({ channel, version, build, clientVersion, commit }) => ({ channel, version, build, clientVersion, commit });
     const { counts, total, matching, nextOffset, changes } = result;
-    return { ...textResponse(formatVersionDiff(result)), structuredContent: {
+    return { ...textResponse(formatVersionDiff({ ...result, sourceComparisons })), structuredContent: {
       from: target(result.from), to: target(result.to), counts, total, matching, offset, nextOffset, changes,
+      ...(sourceComparisons ? { sourceComparisons } : {}),
     } };
   });
 
