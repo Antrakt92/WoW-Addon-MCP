@@ -48,6 +48,18 @@ test('exposes enum values and event payloads', () => {
   assert.ok(event.payload.some((field) => field.Name === 'unitTarget'));
 });
 
+test('restriction search handles positive and negative policy flags', () => {
+  const methods = [
+    ['AllowsHooks', { SecureHooksAllowed: true }],
+    ['DisallowsHooks', { SecureHooksAllowed: false }],
+    ['NeedsSecureEnvironment', { Environment: 'SecureOnly' }],
+    ['AllEnvironments', { Environment: 'All' }],
+    ['HasNoRestrictions', { HasRestrictions: false }],
+  ].map(([name, metadata]) => ({ name, fullName: name, metadata, arguments: [], returns: [] }));
+  const fixture = new WowApiStore({ ...store.dataset, functions: methods });
+  assert.deepEqual(fixture.restrictions().map((entry) => entry.fullName), ['DisallowsHooks', 'NeedsSecureEnvironment']);
+});
+
 for (const channel of ['retail', 'forever']) {
   test(`${channel} lookups preserve enum, event and widget identities`, async () => {
     const catalog = await loadCatalog(undefined, { channel });
