@@ -440,6 +440,61 @@ test('unavailable or broken FrameXML archives preserve independent API lookup re
   }
 });
 
+test('new connections identify the catalog they loaded without changing an existing connection', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-mcp-generation-'));
+  const manifestPath = path.join(root, 'manifest.json');
+  const current = forever.entry();
+  const previous = { ...current, clientVersion: '1.60.1.1', build: '1' };
+  const clients = [];
+  const servers = [];
+  async function connect(entry) {
+    await writeFile(manifestPath, JSON.stringify({
+      schemaVersion: 1, channel: 'forever', default: entry.version, versions: [entry],
+    }));
+    const { server } = await createServer({ manifestPath, runtimeDataPath: [] });
+    servers.push(server);
+    const client = new Client({ name: 'catalog-identity-test', version: '1' });
+    clients.push(client);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    return client;
+  }
+  const provenance = (result) => {
+    const value = result._meta?.['wow-addon-api/catalog'];
+    assert.ok(value, 'Expected catalog identity on this result');
+    assert.match(result.content.at(-1).text, /Catalog generation/);
+    assert.match(value.catalogs[0].manifestSha256, /^[0-9a-f]{64}$/);
+    return value;
+  };
+  try {
+    const old = await connect(previous);
+    const before = provenance(await old.callTool({ name: 'list_versions' }));
+    const fresh = await connect(current);
+    const newer = provenance(await fresh.callTool({ name: 'list_versions' }));
+    const args = { name: 'get_dataset_info', arguments: { version: current.clientVersion } };
+    const stale = await old.callTool(args);
+    assert.equal(stale.isError, true);
+    assert.match(stale.content[0].text, /Unsupported forever version/);
+    assert.deepEqual(provenance(stale), before);
+    assert.equal(before.catalogs[0].defaultClientVersion, previous.clientVersion);
+    const updated = await fresh.callTool(args);
+    assert.ok(!updated.isError, updated.content[0].text);
+    assert.equal(JSON.parse(updated.content[0].text).selected.clientVersion, current.clientVersion);
+    assert.deepEqual(provenance(updated), newer);
+    assert.equal(newer.catalogs[0].defaultClientVersion, current.clientVersion);
+    assert.notEqual(newer.catalogs[0].manifestSha256, before.catalogs[0].manifestSha256);
+    const reopened = provenance(await (await connect(current)).callTool({ name: 'list_versions' }));
+    assert.notEqual(newer.instanceId, reopened.instanceId);
+    assert.deepEqual(newer.catalogs, reopened.catalogs);
+  } finally {
+    for (const client of clients) await client.close();
+    for (const server of servers) await server.close();
+    await rm(manifestPath, { force: true });
+    await rmdir(root);
+  }
+});
+
 test('local build report keeps exact matches, stale snapshots and missing clients distinct', { timeout: 20_000 }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-mcp-'));
   const client = new Client({ name: 'local-build-test', version: '1' });

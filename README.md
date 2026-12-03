@@ -16,6 +16,13 @@ Open a new Codex session and call `get_local_client_builds`. Use the reported
 reads Battle.net launcher metadata. For a missing build, see the
 [dataset refresh instructions](docs/TECHNICAL_GUIDE.md#local-development).
 
+The server loads its catalog manifests at startup. Compare the **Catalog
+generation** line in tool replies if two agents report different builds. It
+includes the server version, a server-instance ID, and the default build and
+short manifest fingerprint for each enabled channel. Clients can read the full
+manifest hashes from `_meta["wow-addon-api/catalog"]`. After updating the
+installation, reconnect the MCP server so it starts with the new manifests.
+
 Use `npm run check` after edits. The [upstream project](https://github.com/Koodattu/wow-addon-api-mcp)
 maintains the npm package and its release workflow. See [LICENSE](LICENSE)
 and [third-party notices](THIRD_PARTY_NOTICES.md) for the code and data terms.
