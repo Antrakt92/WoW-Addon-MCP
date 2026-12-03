@@ -100,3 +100,49 @@ test('API and resource extraction keep the catalog order under a different host 
     ['--input-type=module', '--eval', script, source], { encoding: 'utf8' }));
   assert.deepEqual(extracted, { api: ['ÖItem', 'ZItem'], resources: ['ÖItem', 'ZItem'] });
 });
+
+test('intrinsic mixins use portable path precedence across directory enumeration orders', async (t) => {
+  const source = await tempDirectory(t);
+  const addons = path.join(source, 'Interface', 'AddOns');
+  const generated = path.join(addons, 'Blizzard_APIDocumentationGenerated');
+  await mkdir(generated, { recursive: true });
+  await writeFile(path.join(generated, 'Example.lua'), 'local Example = { Functions = {} }');
+  for (const [name, methods] of [['Alpha', { 'A/Nested': 'first', AZ: 'second' }], ['AlphaZ', { Example: 'third' }]]) {
+    const addon = path.join(addons, name);
+    await mkdir(addon, { recursive: true });
+    await writeFile(path.join(addon, name + '.xml'),
+      `<Ui><Button name="${name}Button" intrinsic="true"><Mixins><Mixin key="ExampleMixin"/></Mixins></Button></Ui>`);
+    for (const [file, argument] of Object.entries(methods)) {
+      const methodFile = path.join(addon, file + '.lua');
+      await mkdir(path.dirname(methodFile), { recursive: true });
+      await writeFile(methodFile, `function ExampleMixin:Sample(${argument}) end`);
+    }
+  }
+
+  const entrypoint = new URL('../scripts/lib/extract-dataset.mjs', import.meta.url);
+  const script = `
+    import { strict as assert } from 'node:assert';
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+
+    const readdir = fs.readdir;
+    let reverse = false;
+    fs.readdir = async (...args) => {
+      const entries = await readdir(...args);
+      entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      return reverse ? entries.reverse() : entries;
+    };
+    syncBuiltinESMExports();
+    const { extractDataset } = await import(${JSON.stringify(entrypoint.href)});
+    const extract = () => extractDataset(process.argv[1], {}, { includeResources: false });
+    const baseline = await extract();
+    assert.deepEqual(baseline.functions.map((method) => [method.fullName, method.sourceFile, method.arguments[0].Name]), [
+      ['AlphaButton:Sample', 'Interface/AddOns/Alpha/A/Nested.lua', 'first'],
+      ['AlphaZButton:Sample', 'Interface/AddOns/Alpha/A/Nested.lua', 'first'],
+    ]);
+    reverse = true;
+    assert.deepEqual(await extract(), baseline);
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script, source], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});

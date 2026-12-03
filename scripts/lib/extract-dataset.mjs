@@ -8,8 +8,14 @@ import { extractFrameXmlResources, parseAttributes } from './framexml-resources.
 // Keep the existing archive order independent of the builder's host locale.
 const compareText = new Intl.Collator('en-US').compare;
 
-function toPosix(relativePath) {
-  return relativePath.split(path.sep).join('/');
+function toPosix(filePath) {
+  return filePath.split(path.sep).join('/');
+}
+
+function compareSourcePaths(left, right) {
+  const a = toPosix(left);
+  const b = toPosix(right);
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 async function walkFiles(root, extension) {
@@ -85,7 +91,8 @@ function normalizeTable(raw, context) {
 }
 
 async function extractIntrinsicWidgets(interfaceRoot, sourceRoot) {
-  const xmlFiles = await walkFiles(interfaceRoot, '.xml');
+  // Keep the precedence of duplicate mixins independent of filesystem order.
+  const xmlFiles = (await walkFiles(interfaceRoot, '.xml')).sort(compareSourcePaths);
   const widgets = [];
   const sourceDirectories = new Set();
 
@@ -116,7 +123,7 @@ async function extractIntrinsicWidgets(interfaceRoot, sourceRoot) {
   const methodsByMixin = new Map();
   const parentsByMixin = new Map();
   for (const directory of sourceDirectories) {
-    for (const file of await walkFiles(directory, '.lua')) {
+    for (const file of (await walkFiles(directory, '.lua')).sort(compareSourcePaths)) {
       let parsed;
       try {
         parsed = parseLuaMixinsSource(await readFile(file, 'utf8'), file);
@@ -213,7 +220,7 @@ function resolveTypeConflict(left, right, name) {
 
 export async function extractDataset(sourceRoot, source, { includeResources = true, allowPartialResources = false } = {}) {
   const documentationRoot = path.join(sourceRoot, 'Interface', 'AddOns', 'Blizzard_APIDocumentationGenerated');
-  const documentationFiles = (await walkFiles(documentationRoot, '.lua')).sort();
+  const documentationFiles = (await walkFiles(documentationRoot, '.lua')).sort(compareSourcePaths);
   const systems = [];
   const functions = [];
   const events = [];
