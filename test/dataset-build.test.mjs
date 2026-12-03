@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { selectHistorySnapshots, snapshotsInRange, withHistoryWorktree } from '../scripts/build-history.mjs';
-import { prepareCatalogArchive, writeArchive, writeArchiveBytes } from '../scripts/lib/dataset-archive.mjs';
+import { prepareCatalogArchive, writeArchiveBytes } from '../scripts/lib/dataset-archive.mjs';
 
 const builder = fileURLToPath(new URL('../scripts/build-dataset.mjs', import.meta.url));
 const updater = fileURLToPath(new URL('../scripts/update-data.mjs', import.meta.url));
@@ -62,11 +62,11 @@ test('preparing a replacement keeps the current archive readable and supports re
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-replacement-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const output = path.join(root, '12.1.5.json.gz');
-  await writeArchive(output, { build: 70961 });
-  const oldBytes = await readFile(output);
   const prepare = (dataset, overrides = {}) => prepareCatalogArchive({
     output, previous: output, dataset, validatePath: async () => {}, ...overrides,
   });
+  const { compressed: oldBytes } = await prepare({ build: 70961 });
+  await writeArchiveBytes(output, oldBytes);
   assert.equal((await prepare({ build: 70961 })).write, false);
   await assert.rejects(prepare({ build: 70962 }, { explicit: true }), /already contains different data/);
   const next = await prepare({ build: 70962 });
