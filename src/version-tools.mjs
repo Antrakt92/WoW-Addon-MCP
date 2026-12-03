@@ -17,30 +17,42 @@ export function entryFingerprint(entry) {
 function entryMap(store, kind, namespace) {
   const needle = namespace?.trim().toLocaleLowerCase('en-US');
   const categories = kind ? [[kind, store.categories[kind] ?? []]] : Object.entries(store.categories);
-  return new Map(categories.flatMap(([entryKind, entries]) => entries
+  return indexMatches(categories.flatMap(([entryKind, entries]) => entries
     .filter((entry) => !needle || entry.namespace?.toLocaleLowerCase('en-US') === needle
       || entry.fullName?.toLocaleLowerCase('en-US').startsWith(`${needle}.`))
-    .map((entry) => [`${entryKind}\0${entryIdentity(entryKind, entry)}`, { entryKind, entry }])));
+    .map((entry) => ({ entryKind, entry }))));
+}
+
+function indexMatches(matches) {
+  return new Map(matches.map((match) => [
+    `${match.entryKind}\0${entryIdentity(match.entryKind, match.entry)}`, match,
+  ]));
+}
+
+function* compareEntries(before, after) {
+  const keys = [...new Set([...before.keys(), ...after.keys()])].sort();
+  for (const key of keys) {
+    const oldMatch = before.get(key);
+    const newMatch = after.get(key);
+    const status = !oldMatch ? 'added' : !newMatch ? 'removed'
+      : entryFingerprint(oldMatch.entry) === entryFingerprint(newMatch.entry) ? 'unchanged' : 'changed';
+    yield {
+      identity: key.split('\0')[1],
+      entryKind: (oldMatch ?? newMatch).entryKind,
+      status,
+      before: oldMatch?.entry,
+      after: newMatch?.entry,
+    };
+  }
 }
 
 export async function compareApi(catalog, name, fromVersion, toVersion, kind, toCatalog = catalog) {
   const from = catalog.entry(fromVersion);
   const to = toCatalog.entry(toVersion);
   const [fromStore, toStore] = await Promise.all([catalog.store(from.version), toCatalog.store(to.version)]);
-  const before = new Map(fromStore.lookup(name, kind, { allowShortNames: false }).map((match) => [`${match.entryKind}\0${entryIdentity(match.entryKind, match.entry)}`, match]));
-  const after = new Map(toStore.lookup(name, kind, { allowShortNames: false }).map((match) => [`${match.entryKind}\0${entryIdentity(match.entryKind, match.entry)}`, match]));
-  const keys = [...new Set([...before.keys(), ...after.keys()])].sort();
-  return {
-    from,
-    to,
-    comparisons: keys.map((key) => {
-      const oldMatch = before.get(key);
-      const newMatch = after.get(key);
-      const status = !oldMatch ? 'added' : !newMatch ? 'removed'
-        : entryFingerprint(oldMatch.entry) === entryFingerprint(newMatch.entry) ? 'unchanged' : 'changed';
-      return { identity: key.split('\0')[1], entryKind: (oldMatch ?? newMatch).entryKind, status, before: oldMatch?.entry, after: newMatch?.entry };
-    }),
-  };
+  const before = indexMatches(fromStore.lookup(name, kind, { allowShortNames: false }));
+  const after = indexMatches(toStore.lookup(name, kind, { allowShortNames: false }));
+  return { from, to, comparisons: [...compareEntries(before, after)] };
 }
 
 export async function diffVersions(catalog, fromVersion, toVersion, { kind, namespace, change = 'all', limit = 50, offset = 0, toCatalog = catalog } = {}) {
@@ -49,16 +61,13 @@ export async function diffVersions(catalog, fromVersion, toVersion, { kind, name
   const [fromStore, toStore] = await Promise.all([catalog.store(from.version), toCatalog.store(to.version)]);
   const before = entryMap(fromStore, kind, namespace);
   const after = entryMap(toStore, kind, namespace);
-  const keys = [...new Set([...before.keys(), ...after.keys()])].sort();
-  const allChanges = keys.map((key) => {
-    const oldMatch = before.get(key);
-    const newMatch = after.get(key);
-    const status = !oldMatch ? 'added' : !newMatch ? 'removed'
-      : entryFingerprint(oldMatch.entry) === entryFingerprint(newMatch.entry) ? 'unchanged' : 'changed';
-    return { identity: key.split('\0')[1], entryKind: (oldMatch ?? newMatch).entryKind, status };
-  }).filter((entry) => entry.status !== 'unchanged');
-
-  const counts = allChanges.reduce((result, entry) => ({ ...result, [entry.status]: result[entry.status] + 1 }), { added: 0, removed: 0, changed: 0 });
+  const allChanges = [];
+  const counts = { added: 0, removed: 0, changed: 0 };
+  for (const { identity, entryKind, status } of compareEntries(before, after)) {
+    if (status === 'unchanged') continue;
+    allChanges.push({ identity, entryKind, status });
+    counts[status] += 1;
+  }
   const matchingChanges = change === 'all' ? allChanges : allChanges.filter((entry) => entry.status === change);
   const nextOffset = offset + limit < matchingChanges.length ? offset + limit : null;
   return {
