@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { channelManifest, channelProfile, matchesChannel } from './channels.mjs';
 
-const SECURITY_KEY = /(secret|restriction|taint|unsecure|secure|combat|unittoken|unitaura|forbidden|protected)/i;
+const SECURITY_KEY = /(secret|restrict(?:ion|ed)|taint|unsecure|secure|combat|unittoken|unitaura|forbidden|protected)/i;
+const SECRET_GUARANTEES = new Set(['NeverSecret', 'NeverSecretContents', 'ReturnsNeverSecret']);
 const API_STATS = ['systems', 'functions', 'methods', 'events', 'enumerations', 'structures', 'widgets'];
 const RESOURCE_COUNTS = ['symbol', 'template', 'mixin', 'frame', 'cvar', 'atlas'];
 
@@ -41,9 +42,12 @@ function score(entry, query, entryKind) {
 
 function hasSecurityMetadata(value) {
   if (!value || typeof value !== 'object') return false;
-  return Object.entries(value).some(([key, nested]) => (
-    (SECURITY_KEY.test(key) && nested !== false && nested != null) || hasSecurityMetadata(nested)
-  ));
+  return Object.entries(value).some(([key, nested]) => {
+    if (key === 'SecureHooksAllowed') return nested === false;
+    if (key === 'Environment') return nested === 'SecureOnly';
+    const activeFlag = SECURITY_KEY.test(key) && !SECRET_GUARANTEES.has(key) && nested !== false && nested != null;
+    return activeFlag || hasSecurityMetadata(nested);
+  });
 }
 
 function resourceMatches(resources, query, { kind, exact = false, limit = 20, offset = 0 } = {}) {
@@ -187,6 +191,17 @@ export class WowApiStore {
     return this.dataset.functions
       .filter((entry) => hasSecurityMetadata(entry.metadata) || entry.arguments.some(hasSecurityMetadata) || entry.returns.some(hasSecurityMetadata))
       .filter((entry) => !needle || normalized(`${entry.fullName} ${(entry.documentation ?? []).join(' ')}`).includes(needle))
+      .slice(0, Math.min(Math.max(limit, 1), 100));
+  }
+
+  eventRestrictions(query = '', limit = 50) {
+    const needle = normalized(query.trim());
+    const named = needle ? this.lookup(needle, 'event') : [];
+    const candidates = named.length ? named.map(({ entry }) => entry) : this.dataset.events.filter((entry) => (
+      !needle || normalized(`${entryIdentity('event', entry)} ${entry.name} ${(entry.documentation ?? []).join(' ')}`).includes(needle)
+    ));
+    return candidates
+      .filter((entry) => hasSecurityMetadata(entry.metadata) || hasSecurityMetadata(entry.payload))
       .slice(0, Math.min(Math.max(limit, 1), 100));
   }
 }

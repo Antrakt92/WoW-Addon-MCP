@@ -127,6 +127,54 @@ test('coordinate evidence does not transfer to a custom source commit for the sa
   }
 });
 
+test('restriction search includes exact events and preserves callable results in both channels', async () => {
+  const { server } = await createServer({ runtimeDataPath: [] });
+  const client = new Client({ name: 'restriction-search-test', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    for (const catalog of [retail, forever]) {
+      const { channel, clientVersion: version, commit } = catalog.entry();
+      const search = async (arguments_) => {
+        const result = await client.callTool({ name: 'search_restrictions', arguments: { channel, version, ...arguments_ } });
+        assert.ok(!result.isError, result.content[0]?.text);
+        assert.ok(result.content[0].text.includes(commit));
+        return result.content[0].text;
+      };
+      const aura = await search({ query: 'UNIT_AURA', limit: 1 });
+      assert.match(aura, /## UNIT_AURA\nKind: event/);
+      assert.match(aura, /"SecretWhenAurasRestricted": true/);
+      const combat = await search({ query: 'C_CombatLog.COMBAT_LOG_EVENT_UNFILTERED', kind: 'event' });
+      assert.match(combat, /## COMBAT_LOG_EVENT_UNFILTERED\nKind: event/);
+      assert.match(combat, /"HasRestrictions": true/);
+      assert.match(await search({ query: 'CombatLogEventUnfiltered', kind: 'event' }), /## COMBAT_LOG_EVENT_UNFILTERED/);
+      assert.match(await search({ query: 'CombatLogEventUnfilt', kind: 'event' }), /## COMBAT_LOG_EVENT_UNFILTERED/);
+      for (const query of ['canaccesssecrets', 'dropsecretaccess']) {
+        assert.match(await search({ query, kind: 'function' }), /"SecureHooksAllowed": false/);
+      }
+      assert.match(await search({ query: 'C_Tutorial.GetCombatEventInfo', kind: 'function' }), /"RequireNPERestricted": true/);
+      assert.match(await search({ query: 'UNIT_AURA', kind: 'function' }), /No matching WoW API entries found/);
+      assert.match(await search({ query: 'PLAYER_LOGIN', kind: 'event' }), /No matching WoW API entries found/);
+      assert.match(await search({ query: 'CHAT_MSG_ACHIEVEMENT', kind: 'event' }), /No matching WoW API entries found/);
+      assert.match(await search({ query: 'AbbreviatedNumberFormatter:Copy', kind: 'function' }), /No matching WoW API entries found/);
+      const afk = await search({ query: 'CHAT_MSG_AFK', kind: 'event' });
+      assert.match(afk, /"SecretInChatMessagingLockdown": true/);
+      assert.match(afk, /"NeverSecret": true/);
+      const combatPayload = await search({ query: 'UNIT_COMBAT', kind: 'event' });
+      assert.match(combatPayload, /"Name": "amount"[\s\S]*"SecretValue": true/);
+      const eventLimit = await search({ kind: 'event', limit: 1 });
+      assert.equal([...eventLimit.matchAll(/^Kind: event$/gm)].length, 1);
+      const slider = await search({ query: 'SimpleSlider.SetOrientation', kind: 'function' });
+      assert.match(slider, /## Slider:SetOrientation\nKind: function/);
+      assert.match(slider, /SecretArguments/);
+    }
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 test('default MCP exposes both channels with required per-call targets and no implicit selection', { timeout: 20_000 }, async () => {
   const client = new Client({ name: 'multi-channel-test', version: '1' });
   try {
