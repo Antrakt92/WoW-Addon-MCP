@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { link, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { link, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 function encodeArchive(dataset) {
@@ -10,38 +10,24 @@ function encodeArchive(dataset) {
   return compressed;
 }
 
-async function publishArchive(output, compressed, replace) {
+export async function writeArchiveBytes(output, compressed) {
   await mkdir(path.dirname(output), { recursive: true });
   const temporary = `${output}.tmp`;
   const handle = await open(temporary, 'wx');
-  let renamed = false;
   try {
     try {
       await handle.writeFile(compressed);
     } finally {
       await handle.close();
     }
-    if (replace) {
-      await rename(temporary, output);
-      renamed = true;
-    } else {
-      await link(temporary, output).catch(async (error) => {
-        if (error.code !== 'EEXIST') throw error;
-        if (!(await readFile(output)).equals(compressed)) throw new Error(`Archive content conflicts at ${output}`, { cause: error });
-      });
-    }
+    await link(temporary, output).catch(async (error) => {
+      if (error.code !== 'EEXIST') throw error;
+      if (!(await readFile(output)).equals(compressed)) throw new Error(`Archive content conflicts at ${output}`, { cause: error });
+    });
   } finally {
-    if (!renamed) await unlink(temporary);
+    await unlink(temporary);
   }
   return compressed.length;
-}
-
-export async function writeArchiveBytes(output, compressed) {
-  return publishArchive(output, compressed, false);
-}
-
-export async function writeArchive(output, dataset) {
-  return publishArchive(output, encodeArchive(dataset), true);
 }
 
 export async function prepareCatalogArchive({ output, previous, dataset, explicit, validatePath }) {
