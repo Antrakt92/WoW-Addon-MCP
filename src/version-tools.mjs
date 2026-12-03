@@ -88,7 +88,7 @@ export async function apiHistory(catalog, name, { kind, fromVersion, toVersion }
       identity: entryIdentity(match.entryKind, match.entry),
       fingerprint: entryFingerprint(match.entry),
     })).sort((left, right) => left.identity.localeCompare(right.identity));
-    const fingerprint = JSON.stringify(current.map(({ entryKind, identity, fingerprint: hash }) => ({ entryKind, identity, hash })));
+    const fingerprint = JSON.stringify(current);
     if (previous == null || fingerprint !== previous.fingerprint) {
       const status = previous == null ? (current.length ? 'present' : 'absent')
         : previous.matches.length === 0 ? 'introduced'
