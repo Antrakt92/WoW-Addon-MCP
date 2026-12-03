@@ -83,7 +83,7 @@ The server exposes these tools:
 | `get_widget_methods` | Show direct and inherited widget methods |
 | `get_enum` | Show an enum and its values |
 | `get_event` | Show an event and its payload |
-| `search_restrictions` | Find security-, taint-, secret-, combat-, and aura-restricted APIs |
+| `search_restrictions` | Find restricted functions, methods, and events. Use `kind: "event"` to filter to events |
 | `compare_api` | Compare one exact API between two explicit channel/version pairs |
 | `diff_versions` | List added, removed, and structurally changed APIs, optionally by kind or namespace |
 | `get_api_history` | Show when an exact API appeared, disappeared, or changed |
@@ -94,6 +94,8 @@ The server exposes these tools:
 | `lookup_runtime_resource` | Query an optional local snapshot for CVar defaults, atlas geometry, symbol types, or localized strings |
 
 All single-version query tools require `channel` and `version`. A version can be a patch (`12.1.0` or `12.1`), full client version or build number returned by `list_versions`, or explicit `latest`. Pin a full client version when developing against a specific installed build.
+
+`search_restrictions` lists callable matches first, followed by events within the same result limit. Use `kind: "event"` when browsing event restrictions with a broad query.
 
 For example, call `lookup_api` with either of these argument objects:
 

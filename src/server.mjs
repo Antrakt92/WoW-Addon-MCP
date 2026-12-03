@@ -442,19 +442,23 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
   });
 
   registerCatalogTool('search_restrictions', {
-    description: 'Find APIs carrying combat, secret-value, taint, secure-code, or unit-aura restrictions in one patch in the selected channel.',
+    description: 'Find functions, methods, or events carrying combat, secret-value, taint, secure-code, or unit-aura restrictions in the selected build.',
     annotations: READ_ONLY,
     inputSchema: {
       query: z.string().default('').describe('Optional API name or documentation filter'),
+      kind: z.enum(['function', 'event']).optional().describe('Limit results to callables or events'),
       ...selection,
       limit: z.number().int().min(1).max(100).default(50).describe('Maximum results'),
     },
-  }, async ({ query, channel, version, limit }) => {
+  }, async ({ query, kind, channel, version, limit }) => {
     const catalog = selectCatalog(channel);
     const info = catalog.entry(version);
     const store = await catalog.store(info.version);
-    const matches = store.restrictions(query, limit).map((entry) => ({ entryKind: 'function', entry }));
-    return textResponse(formatMatches(matches, info));
+    const functions = kind === 'event' ? [] : store.restrictions(query, limit)
+      .map((entry) => ({ entryKind: 'function', entry }));
+    const events = kind === 'function' ? [] : store.eventRestrictions(query, limit)
+      .map((entry) => ({ entryKind: 'event', entry }));
+    return textResponse(formatMatches([...functions, ...events].slice(0, limit), info));
   });
 
   registerCatalogTool('compare_api', {

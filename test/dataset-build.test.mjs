@@ -101,6 +101,38 @@ async function fixture(t, { version = '12.1.5.70961', subject = '12.1.5 (70961)'
   return { directory, manifest, run };
 }
 
+test('a local branch name does not change exact-build archive bytes', async (t) => {
+  const { directory, manifest, run } = await fixture(t, { version: '10.2.7.56823' });
+  const git = (...args) => execFileSync('git', ['-C', directory, ...args], { stdio: 'pipe' });
+  const documentation = path.join(directory, 'Interface', 'AddOns', 'Blizzard_APIDocumentationGenerated');
+  await mkdir(documentation, { recursive: true });
+  await Promise.all(Array.from({ length: 300 }, (_, index) => {
+    const name = `FixtureSystem${index}`;
+    const functions = Array.from({ length: 5 }, (_, fn) => `{ Name = "Function${fn}" }`).join(',');
+    return writeFile(path.join(documentation, `${name}.lua`),
+      `local System = { Name = "${name}", Namespace = "${name}", Functions = { ${functions} } }\n`);
+  }));
+  git('add', '--', 'Interface');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Add API documentation fixture');
+  git('switch', '--quiet', '-c', 'local-maintenance');
+  const named = run('--api-only');
+  assert.equal(named.status, 0, named.stderr);
+  const before = JSON.parse(named.stdout);
+  const originalArchive = await readFile(before.output);
+  const originalManifest = await readFile(manifest);
+
+  git('switch', '--quiet', '--detach');
+  const detached = run('--api-only');
+  assert.equal(detached.status, 0, detached.stderr);
+  const after = JSON.parse(detached.stdout);
+  assert.equal(before.source.commit, after.source.commit);
+  assert.equal(before.source.branch, 'live');
+  assert.equal(after.output, before.output);
+  assert.deepEqual(await readFile(after.output), originalArchive);
+  assert.deepEqual(await readFile(manifest), originalManifest);
+});
+
 test('pinned history reads matching cached commits without fetching its unavailable origin', async (t) => {
   const { directory } = await fixture(t);
   const git = (...args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();

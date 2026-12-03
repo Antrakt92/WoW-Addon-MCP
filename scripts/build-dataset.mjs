@@ -151,12 +151,11 @@ async function buildDataset({ channel, sourceRoot, manifestPath, lockPath, optio
   const writePaths = [manifestPath, output, ...(includeResources ? [path.join(manifestDirectory, resourceFile)] : [])];
   await Promise.all(writePaths.map((file) => validateOutputPaths(sourceRoot, file)));
   const commitDate = git(sourceRoot, 'show', '-s', '--format=%cI', commit);
-  const branch = git(sourceRoot, 'branch', '--show-current') || profile.branch;
 
   const dataset = await extractDataset(sourceRoot, {
     repository: 'https://github.com/Gethe/wow-ui-source',
     ...(channel === 'retail' ? {} : { channel }),
-    branch,
+    branch: profile.branch,
     version,
     patch: parsedVersion.version,
     build: parsedVersion.build,
