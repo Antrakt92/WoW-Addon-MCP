@@ -229,14 +229,21 @@ async function main() {
     if (error.code !== 'EEXIST') throw error;
     throw new Error(`Another dataset build holds the lock at ${lockPath}. After an interruption, verify no build is running before removing the lock manually and rebuilding the catalog.`);
   });
+  let buildError;
   try {
     await lock.writeFile(`${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`);
     await buildDataset({ channel, sourceRoot, manifestPath, lockPath, options });
+  } catch (error) {
+    buildError = error;
+    throw error;
   } finally {
-    try {
-      await lock.close();
-    } finally {
-      await unlink(lockPath);
+    const cleanupErrors = [];
+    await lock.close().catch((error) => cleanupErrors.push(error));
+    await unlink(lockPath).catch((error) => cleanupErrors.push(error));
+    if (cleanupErrors.length) {
+      const cleanup = `Could not release dataset build lock at ${lockPath}: ${cleanupErrors.map((error) => error.message).join('; ')}`;
+      if (buildError) throw new AggregateError([buildError, ...cleanupErrors], `${buildError.message}; ${cleanup}`);
+      throw new AggregateError(cleanupErrors, cleanup);
     }
   }
 }

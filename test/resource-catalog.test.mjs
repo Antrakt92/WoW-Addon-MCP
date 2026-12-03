@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { loadCatalog } from '../src/data-store.mjs';
+import { intrinsicMixinEvidence } from '../src/intrinsic-mixin-evidence.mjs';
+import { createServer } from '../src/server.mjs';
 
 for (const channel of ['retail', 'forever']) test(`every ${channel} resource archive matches its API snapshot and reports exact coverage`, async () => {
   const catalog = await loadCatalog(undefined, { channel });
@@ -54,4 +58,52 @@ test('returns resource results with caching disabled and paginates consistently'
   assert.deepEqual(combined.entries, [...first.entries, ...second.entries]);
   assert.equal(catalog.resourceCache.size, 0);
   assert.equal(catalog.cache.size, 0);
+});
+
+test('intrinsic widget lookup links public XML mixin and method definitions separately in both channels', async (t) => {
+  const { server, catalogs } = await createServer({ runtimeDataPath: [] });
+  const client = new Client({ name: 'widget-source-evidence-test', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await client.close(); await server.close(); });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  for (const [channel, catalog] of catalogs) {
+    const { clientVersion: version, commit } = catalog.entry();
+    const lookup = async (name, include_inherited = false) => {
+      const { content, isError } = await client.callTool({ name: 'get_widget_methods',
+        arguments: { name, channel, version, include_inherited } });
+      assert.ok(!isError, content[0]?.text);
+      return content[0].text;
+    };
+    for (const includeInherited of [false, true]) {
+      const dropdown = await lookup('DropdownButton', includeInherited);
+      assert.match(dropdown, /### FrameXML mixin evidence/);
+      assert.ok(dropdown.includes(`/blob/${commit}/Interface/AddOns/Blizzard_Menu/DropdownButton.xml#L3`));
+      assert.match(dropdown, /SetupMenu: .*DropdownButton\.lua#L\d+/);
+      assert.doesNotMatch(dropdown, /DropdownButton:SetupMenu\(/);
+    }
+    const scrolling = await lookup('ScrollingMessageFrame');
+    assert.match(scrolling, /ScrollingMessageFrameMixin/);
+    assert.doesNotMatch(scrolling, /ScrollingMessageFrameSecureMixin/);
+    assert.doesNotMatch(await lookup('Slider'), /FrameXML mixin evidence/);
+  }
+});
+
+test('intrinsic mixin evidence distinguishes missing, incomplete, and unreadable source results', async () => {
+  const info = { clientVersion: '12.1.7.71263' };
+  const widget = { name: 'DropdownButton', kind: 'Intrinsic', sourceFile: 'Exact.xml', methods: [] };
+  const otherBinding = { sourceKind: 'framexml-declaration', name: widget.name, sourceFile: 'Other.xml',
+    metadata: { intrinsic: 'true', mixin: 'OtherMixin' } };
+  const unavailable = await intrinsicMixinEvidence({ lookupResources: async () => ({ available: false }) }, info, widget);
+  assert.match(unavailable, /No source archive is available/);
+  const wrongDeclaration = await intrinsicMixinEvidence({
+    lookupResources: async () => ({ available: true, coverage: { status: 'partial' }, entries: [otherBinding] }),
+  }, info, widget);
+  assert.match(wrongDeclaration, /No ordinary XML mixin binding was found.*Coverage: partial/);
+  assert.doesNotMatch(wrongDeclaration, /OtherMixin/);
+  const unreadable = await intrinsicMixinEvidence({
+    lookupResources: async () => { throw new Error('injected read failure'); },
+  }, info, widget);
+  assert.match(unreadable, /source archive could not be read or validated/);
 });

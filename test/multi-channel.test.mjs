@@ -263,6 +263,19 @@ test('default MCP exposes both channels with required per-call targets and no im
       const current = JSON.parse((await call(name, { channel: 'retail', version: 'latest', name: symbol })).split('\n\n')[1]);
       assert.equal(current.available, false);
     }
+    const reviewedTarget = { channel: 'retail', version: '12.1.0.69587' };
+    if (!retail.listVersions().some(({ clientVersion }) => clientVersion === reviewedTarget.version)) {
+      for (const [name, args] of [
+        ['lookup_api', { ...reviewedTarget, name: 'CreateFrame' }],
+        ['lookup_apis', { targets: [request.targets[1], reviewedTarget], names: ['CreateFrame'] }],
+      ]) {
+        const failure = await client.callTool({ name, arguments: args });
+        assert.equal(failure.isError, true, name);
+        assert.equal(failure.structuredContent, undefined, name);
+        assert.match(failure.content[0].text, /Unsupported retail version.*12\.1\.0\.69587/);
+        assert.match(failure.content[0].text, /lookup_engine_api.*get_migration_guidance/);
+      }
+    }
     for (const invalid of [
       { ...request, names: [] },
       { ...request, names: [' '] },

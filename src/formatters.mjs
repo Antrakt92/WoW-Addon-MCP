@@ -151,7 +151,6 @@ export function formatHistory(result) {
     'Transitions describe generated documentation coverage, not independently verified runtime lifecycle.',
     '',
   ];
-  if (result.transitions.length === 0) return `${lines.join('\n')}No history found.`;
   for (const transition of result.transitions) {
     const matches = transition.matches.length ? transition.matches.map((match) => `${match.entryKind}:${match.identity}`).join(', ') : 'none';
     lines.push(`- ${transition.version.version} build ${transition.version.build}: ${transition.status} (${matches})`);
