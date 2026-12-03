@@ -153,6 +153,14 @@ test('restriction search includes exact events and preserves callable results in
       for (const query of ['canaccesssecrets', 'dropsecretaccess']) {
         assert.match(await search({ query, kind: 'function' }), /"SecureHooksAllowed": false/);
       }
+      for (const name of ['UnitHealth', 'UnitGUID']) {
+        const exact = await search({ query: name, kind: 'function', limit: 1 });
+        assert.deepEqual([...exact.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading), [name]);
+      }
+      const related = await search({ query: 'UnitHealth', kind: 'function', limit: 2 });
+      assert.deepEqual([...related.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading), [
+        'UnitHealth', 'C_Secrets.ShouldUnitHealthMaxBeSecret',
+      ]);
       assert.match(await search({ query: 'C_Tutorial.GetCombatEventInfo', kind: 'function' }), /"RequireNPERestricted": true/);
       assert.match(await search({ query: 'UNIT_AURA', kind: 'function' }), /No matching WoW API entries found/);
       assert.match(await search({ query: 'PLAYER_LOGIN', kind: 'event' }), /No matching WoW API entries found/);

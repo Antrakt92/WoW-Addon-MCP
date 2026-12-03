@@ -188,10 +188,15 @@ export class WowApiStore {
   restrictions(query = '', limit = 50) {
     const exact = query.trim() && this.lookup(query, 'function', { allowShortNames: false })[0]?.entry.fullName;
     const needle = normalized(exact || query.trim());
-    return this.dataset.functions
+    const matches = this.dataset.functions
       .filter((entry) => hasSecurityMetadata(entry.metadata) || entry.arguments.some(hasSecurityMetadata) || entry.returns.some(hasSecurityMetadata))
-      .filter((entry) => !needle || normalized(`${entry.fullName} ${(entry.documentation ?? []).join(' ')}`).includes(needle))
-      .slice(0, Math.min(Math.max(limit, 1), 100));
+      .filter((entry) => !needle || normalized(`${entry.fullName} ${(entry.documentation ?? []).join(' ')}`).includes(needle));
+    const exactIndex = exact ? matches.findIndex((entry) => entry.fullName === exact) : -1;
+    if (exactIndex > 0) {
+      const [entry] = matches.splice(exactIndex, 1);
+      matches.unshift(entry);
+    }
+    return matches.slice(0, Math.min(Math.max(limit, 1), 100));
   }
 
   eventRestrictions(query = '', limit = 50) {
