@@ -197,6 +197,27 @@ test('a failed history build retains its error when Git protects an edited workt
   assert.equal(git('rev-parse', 'HEAD'), upstream);
 });
 
+test('build reports the original error when lock cleanup also fails', async (t) => {
+  const { directory, manifest } = await fixture(t);
+  const lock = manifest + '.lock';
+  const hook = [
+    "import fs from 'node:fs/promises';",
+    "import { syncBuiltinESMExports } from 'node:module';",
+    'const unlink = fs.unlink;',
+    `fs.unlink = async (target) => { if (target === ${JSON.stringify(lock)}) throw new Error('injected lock cleanup failure'); return unlink(target); };`,
+    'syncBuiltinESMExports();',
+  ].join('\n');
+  const result = spawnSync(process.execPath, [
+    '--import', 'data:text/javascript,' + encodeURIComponent(hook), builder,
+    '--source', directory, '--manifest', manifest, '--client-version', '12.1.5.70962',
+  ], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Requested client version 12\.1\.5\.70962 does not match the source revision/);
+  assert.match(result.stderr, /could not release dataset build lock.*injected lock cleanup failure/i);
+  await assert.rejects(readFile(manifest), { code: 'ENOENT' });
+  assert.equal(typeof JSON.parse(await readFile(lock, 'utf8')).pid, 'number');
+});
+
 test('build refuses to label a source revision as a different client build', async (t) => {
   const current = await fixture(t);
   const historical = await fixture(t, { version: null, subject: '10.0.0 (46549)' });
