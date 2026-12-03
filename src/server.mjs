@@ -6,6 +6,7 @@ import * as z from 'zod/v4';
 import { CHANNELS, channelProfile } from './channels.mjs';
 import { loadCatalog } from './data-store.mjs';
 import { coordinateEvidence } from './coordinate-evidence.mjs';
+import { intrinsicMixinEvidence } from './intrinsic-mixin-evidence.mjs';
 import { loadCuratedData, curatedLookup } from './curated-data.mjs';
 import { loadRuntimeSnapshots, runtimeLookup } from './runtime-data.mjs';
 import { localClientBuilds } from './local-client-builds.mjs';
@@ -150,6 +151,16 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     to_version: restrictedChannel ? versionField().default('latest') : versionField(),
   };
   const curated = await loadCuratedData();
+  function isCuratedOnlyBuild(catalog, channel, version) {
+    return channel === 'retail' && version === curated.reviewedClientVersion
+      && !catalog.listVersions().some((entry) => entry.clientVersion === version);
+  }
+  function lookupDataset(catalog, channel, version) {
+    if (isCuratedOnlyBuild(catalog, channel, version)) {
+      throw new Error(`Unsupported retail version "${version}" in the generated catalog. Call lookup_engine_api for reviewed contracts or get_migration_guidance for reviewed legacy APIs. Call list_versions for generated snapshots.`);
+    }
+    return catalog.entry(version);
+  }
   const runtime = await loadRuntimeSnapshots(runtimeDataPath);
   const modeInstructions = restrictedChannel
     ? 'This server is restricted to ' + channelProfile(restrictedChannel).label + '. Omitted versions select its latest bundled snapshot.'
@@ -248,7 +259,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     },
   }, async ({ name, kind, channel, version }) => {
     const catalog = selectCatalog(channel);
-    const info = catalog.entry(version);
+    const info = lookupDataset(catalog, channel, version);
     const store = await catalog.store(info.version);
     const result = lookup(store, curated, info, name, kind);
     if (result.status === 'curated') {
@@ -293,7 +304,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     // Resolve every target first so a bad selector never leaves a partial result.
     const resolved = targets.map(({ channel, version }) => {
       const catalog = selectCatalog(channel);
-      return { catalog, info: catalog.entry(version) };
+      return { catalog, info: lookupDataset(catalog, channel, version) };
     });
     const result = {
       targets: await Promise.all(resolved.map(async ({ catalog, info }) => {
@@ -331,8 +342,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
       const catalog = selectCatalog(channel);
       // Curated contracts carry their own provenance. A newer snapshot can
       // replace their patch in the catalog without invalidating that evidence.
-      if (channel === 'retail' && version === curated.reviewedClientVersion
-        && !catalog.listVersions().some((entry) => entry.clientVersion === version)) {
+      if (isCuratedOnlyBuild(catalog, channel, version)) {
         const result = curatedLookup(curated, name, { channel, clientVersion: version }, { migration });
         return textResponse(`Reviewed Retail build: ${version}. No generated catalog snapshot for this exact build.\n\n${JSON.stringify(result, null, 2)}`);
       }
@@ -390,7 +400,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
   });
 
   registerCatalogTool('get_widget_methods', {
-    description: 'Get a ScriptObject or FrameXML intrinsic widget and its public methods in one patch in the selected channel.',
+    description: 'Get a ScriptObject or FrameXML intrinsic widget and its cataloged public methods. An intrinsic without direct methods may also include separate source evidence from its ordinary XML mixin.',
     annotations: READ_ONLY,
     inputSchema: {
       name: z.string().trim().min(1).describe('Public widget name or unambiguous Blizzard ScriptObject name, such as Slider or SimpleSliderAPI'),
@@ -402,9 +412,11 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
     const info = catalog.entry(version);
     const store = await catalog.store(info.version);
     const widget = store.widget(name, include_inherited);
-    return textResponse(widget
-      ? `Dataset: ${datasetLabel(info)}\n\n${formatEntry('widget', widget, info.commit)}`
-      : `Dataset: ${datasetLabel(info)}\n\nNo matching WoW widget found.`);
+    const header = `Dataset: ${datasetLabel(info)}\n\n`;
+    if (!widget) return textResponse(header + 'No matching WoW widget found.');
+    const text = formatEntry('widget', widget, info.commit);
+    const evidence = await intrinsicMixinEvidence(catalog, info, widget);
+    return textResponse(header + (evidence ? `${text}\n\n${evidence}` : text));
   });
 
   registerCatalogTool('get_enum', {

@@ -129,7 +129,7 @@ Forever resources use the Mainline family and Camelot game filters. The initial 
 
 Definitions come from source, not execution: call-site references do not establish engine signatures or addon-safe access. Parameter names on Lua definitions do not establish types, optionality, or returns. XML child names containing `$parent` are patterns, and template children are not automatically instantiated global frames. CVar and atlas source results are usage references rather than complete registries or defaults. See [the source audit](SOURCE_AUDIT.md) for scope and remaining gaps.
 
-The curated layer documents `CreateFrame`, `hooksecurefunc`, `issecurevariable`, and `issecure`, plus `UnitAura` migration guidance. It applies only to reviewed Retail build `12.1.0.69587`. Pass that full build to `lookup_engine_api` or `get_migration_guidance` even if the generated catalog carries a newer snapshot of that patch. The response labels community evidence and indicates when generated data for the exact build is unavailable. `lookup_api` uses an applicable curated contract when no exact generated API exists. Search, history, and diffs describe generated documentation coverage. Curated records include immutable source revisions, attribution, and their separate CC BY-SA 4.0 license.
+The curated layer documents `CreateFrame`, `hooksecurefunc`, `issecurevariable`, and `issecure`, plus `UnitAura` migration guidance. It applies only to reviewed Retail build `12.1.0.69587`. Pass that full build to `lookup_engine_api` or `get_migration_guidance` even if the generated catalog carries a newer snapshot of that patch. The response labels community evidence and indicates when generated data for the exact build is unavailable. `lookup_api` and `lookup_apis` use applicable curated contracts for missing declarations within a matching generated snapshot. When that snapshot is unavailable, the lookup error points to the dedicated curated tools. Search, history, and diffs describe generated documentation coverage. Curated records include immutable source revisions, attribution, and their separate CC BY-SA 4.0 license.
 
 ### Query both clients together
 
@@ -150,6 +150,12 @@ Each result marks `found`, `short_name_only`, `curated`, or `missing`. The batch
 For function lookups without an exact declaration, `lookup_api` and `lookup_apis` also check exact symbol matches in the selected build’s FrameXML index. The catalog status stays separate from the source result. For example, `C_LFGList.GetApplicants` can return `missing` for Retail and still link to a Blizzard call site. The source evidence includes the file, line, and pinned link for up to three records, plus the total and index coverage. Empty or unavailable results leave runtime availability undetermined. Use `lookup_resource` for additional matches and coverage details.
 
 Widget method queries accept either `FontString:SetSpacing` or `FontString.SetSpacing`. An unambiguous Blizzard ScriptObject name also works, such as `SimpleSliderAPI.SetOrientation` or `SimpleSlider.SetOrientation`. Results retain the canonical Lua method identity and its original owner. Exact namespaced API declarations retain priority over widget spelling aliases.
+
+When an intrinsic widget has no cataloged direct methods, `get_widget_methods`
+can show the ordinary XML mixin binding and link to matching Lua method
+definitions from the same build. These source references provide neither
+callable signatures nor runtime availability. The section reports coverage
+when the source records are incomplete.
 
 Exact method matches for `GetLeft`, `GetTop`, and `SetPoint` can include coordinate evidence, including matches reached through widget aliases. `lookup_api` displays a note and `lookup_apis` includes `coordinateEvidence` on the match. The `field` names the affected return value or arguments. `framexml_usage` links to a same-build Blizzard example and explains the coordinate conversion it supports. `unverified` indicates that the selected build and source commit have no reviewed example. Use the API entry for the declared signature and restriction metadata.
 
