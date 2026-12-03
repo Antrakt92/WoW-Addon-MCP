@@ -734,11 +734,11 @@
     },
     {
       "version": "12.1.7",
-      "clientVersion": "12.1.7.71240",
-      "build": "71240",
-      "commit": "b742986394310dcfa430a38362b9a36bd3b30d4e",
-      "commitDate": "2026-12-02T03:46:10Z",
-      "file": "retail/12.1.7.json.gz",
+      "clientVersion": "12.1.7.71263",
+      "build": "71263",
+      "commit": "7e9910727304619bf239e9ef67f8099200880a78",
+      "commitDate": "2026-12-02T23:16:13Z",
+      "file": "retail/12.1.7-f27eb414119a116221a0.json.gz",
       "stats": {
         "systems": 649,
         "functions": 5202,
@@ -748,7 +748,7 @@
         "structures": 869,
         "widgets": 93
       },
-      "resourceFile": "resources/12.1.7-ff5ddedcda461248cc5c.json.gz",
+      "resourceFile": "resources/12.1.7-f7b359666ede591d1721.json.gz",
       "resourceCounts": {
         "symbol": 64300,
         "template": 3711,

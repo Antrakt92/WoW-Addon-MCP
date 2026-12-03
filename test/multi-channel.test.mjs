@@ -18,6 +18,7 @@ const retail = await loadCatalog();
 const forever = await loadCatalog(undefined, { channel: 'forever' });
 const reviewedCoordinateBuilds = [
   { channel: 'retail', clientVersion: '12.1.7.71240', commit: 'b742986394310dcfa430a38362b9a36bd3b30d4e' },
+  { channel: 'retail', clientVersion: '12.1.7.71263', commit: '7e9910727304619bf239e9ef67f8099200880a78' },
   { channel: 'forever', clientVersion: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
 ];
 const coordinateMethods = [

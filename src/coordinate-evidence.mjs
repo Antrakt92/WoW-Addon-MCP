@@ -1,7 +1,8 @@
-const builds = {
-  retail: { version: '12.1.7.71240', commit: 'b742986394310dcfa430a38362b9a36bd3b30d4e' },
-  forever: { version: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
-};
+const reviewedBuilds = [
+  { channel: 'retail', clientVersion: '12.1.7.71240', commit: 'b742986394310dcfa430a38362b9a36bd3b30d4e' },
+  { channel: 'retail', clientVersion: '12.1.7.71263', commit: '7e9910727304619bf239e9ef67f8099200880a78' },
+  { channel: 'forever', clientVersion: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
+];
 
 const boundsSource = {
   file: 'Interface/AddOns/Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookFrameTutorials.lua',
@@ -30,8 +31,10 @@ export function coordinateEvidence(entry, info) {
   if (entry.kind !== 'method') return undefined;
   const method = methods.get(entry.fullName);
   if (!method) return undefined;
-  const reviewed = builds[info.channel];
-  if (!reviewed || reviewed.version !== info.clientVersion || reviewed.commit !== info.commit) {
+  const reviewed = reviewedBuilds.some(({ channel, clientVersion, commit }) => (
+    channel === info.channel && clientVersion === info.clientVersion && commit === info.commit
+  ));
+  if (!reviewed) {
     return { status: 'unverified', field: method.field };
   }
   return {
