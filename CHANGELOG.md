@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.9.0 — 2026-12-03
+
+This release makes it easier to verify the exact WoW client build and catalog behind an MCP response, and to trace restriction and widget results back to Blizzard sources.
+
+### Added
+
+- Catalog replies and errors identify the server version, process instance and loaded manifests. MCP clients can compare full manifest hashes in `_meta["wow-addon-api/catalog"]` when sessions report different results.
+- `search_restrictions` includes events. Use `kind: "function"` for functions and methods or `kind: "event"` for events. Exact restricted API names appear before related matches.
+- `get_widget_methods` can show an intrinsic widget’s XML mixin and link its Lua method definitions when direct methods are missing from the catalog. The response identifies source coverage separately from documented signatures.
+
+### Catalog updates
+
+- The Retail 12.1.7 snapshot now targets `12.1.7.71263`, including reviewed FrameXML coordinate evidence for `GetLeft`, `GetTop` and `SetPoint`. Forever continues to target `1.60.1.71139`.
+- Exact-build errors explain when a build is missing and direct callers to the dedicated curated tools when relevant.
+
+### Fixed
+
+- Interpret restriction flags according to their meaning, including restrictions expressed by false-valued flags.
+- Rebuild identical catalog archives regardless of local Git branch names or filesystem traversal order. Preserve the original build error if lock cleanup also fails.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from the same GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then reconnect the MCP server to load the new catalog.
+
+## Earlier releases
+
+See the [GitHub release archive](https://github.com/Antrakt92/WoW-Addon-MCP/releases) for previous versions and their changelogs.
