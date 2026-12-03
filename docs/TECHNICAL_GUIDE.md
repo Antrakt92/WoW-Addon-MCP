@@ -137,7 +137,7 @@ Resolve your exact versions with `get_local_client_builds` or `list_versions`. T
 {
   "names": ["UnitStat", "C_UnitAuras.GetAuraDataByIndex", "PLAYER_LOGIN"],
   "targets": [
-    {"channel": "retail", "version": "12.1.7.71240"},
+    {"channel": "retail", "version": "12.1.7.71263"},
     {"channel": "forever", "version": "1.60.1.71139"}
   ]
 }
