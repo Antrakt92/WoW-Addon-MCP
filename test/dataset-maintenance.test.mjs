@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { extractDataset } from '../scripts/lib/extract-dataset.mjs';
 import { refreshSourceCheckout } from '../scripts/update-data.mjs';
 
 async function tempDirectory(t) {
@@ -145,4 +146,27 @@ test('intrinsic mixins use portable path precedence across directory enumeration
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script, source], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test('a wider type definition preserves all previously seen declaration sources', async (t) => {
+  const source = await tempDirectory(t);
+  const directory = 'Interface/AddOns/Blizzard_APIDocumentationGenerated';
+  const generated = path.join(source, directory);
+  await mkdir(generated, { recursive: true });
+
+  for (const [index, name] of ['Alpha', 'Bravo', 'Charlie', 'Delta'].entries()) {
+    const fields = Array.from({ length: [1, 2, 4, 3][index] }, (_, field) => `{ Name = "field${field}" }`);
+    await writeFile(path.join(generated, name + '.lua'), `
+      local ${name} = { Name = "${name}", Tables = {
+        { Name = "SharedRecord", Fields = { ${fields.join(', ')} } },
+      } }
+    `);
+  }
+
+  const dataset = await extractDataset(source, {}, { includeResources: false });
+  const [record] = dataset.structures;
+  assert.equal(record.fields.length, 4);
+  assert.equal(record.sourceFile, directory + '/Charlie.lua');
+  assert.deepEqual(new Set(record.metadata.AlternateSourceFiles),
+    new Set(['Alpha', 'Bravo', 'Delta'].map((name) => directory + '/' + name + '.lua')));
 });
