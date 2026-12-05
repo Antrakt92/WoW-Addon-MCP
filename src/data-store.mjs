@@ -259,14 +259,20 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isSearchableEntry(entry) {
+  return isRecord(entry) && typeof entry.name === 'string'
+    && (entry.documentation == null || Array.isArray(entry.documentation))
+    && (entry.namespace == null || typeof entry.namespace === 'string');
+}
+
 function isCallableEntry(api) {
-  return isRecord(api) && (api.kind === 'function' || api.kind === 'method')
-    && typeof api.name === 'string' && typeof api.fullName === 'string' && isRecord(api.metadata)
+  return isSearchableEntry(api) && (api.kind === 'function' || api.kind === 'method')
+    && typeof api.fullName === 'string' && isRecord(api.metadata)
     && Array.isArray(api.arguments) && api.arguments.every(isRecord)
     && Array.isArray(api.returns) && api.returns.every(isRecord);
 }
 
-function validateApiCounts(dataset, entry) {
+function validateApiSnapshot(dataset, entry) {
   const actual = {
     systems: dataset.systems.length, functions: 0, methods: 0, events: dataset.events.length,
     enumerations: dataset.enumerations.length, structures: dataset.structures.length, widgets: dataset.widgets.length,
@@ -277,9 +283,15 @@ function validateApiCounts(dataset, entry) {
     else actual.methods += 1;
   }
   for (const widget of dataset.widgets) {
-    if (!Array.isArray(widget?.methods) || widget.methods.some((method) => !isCallableEntry(method) || method.kind !== 'method')) {
+    if (!isSearchableEntry(widget) || (widget.inherits != null
+      && (!Array.isArray(widget.inherits) || widget.inherits.some((parent) => typeof parent !== 'string')))
+      || !Array.isArray(widget.methods) || widget.methods.some((method) => !isCallableEntry(method) || method.kind !== 'method')) {
       throw new Error('Invalid API snapshot widget entry');
     }
+  }
+  if ([dataset.systems, dataset.enumerations, dataset.structures].some((entries) => entries.some((api) => !isSearchableEntry(api)))
+    || dataset.events.some((event) => !isSearchableEntry(event) || typeof event.literalName !== 'string')) {
+    throw new Error('Invalid API snapshot entry');
   }
   if (!matchesCounts(dataset.stats, actual, API_STATS) || !matchesCounts(entry.stats, actual, API_STATS)) {
     throw new Error('API snapshot statistics do not match the stored entries or dataset manifest');
@@ -438,7 +450,7 @@ export class DatasetCatalog {
     return this.#readSnapshot(entry.version, this.cache, this.#apiLoads, async () => {
       const store = await loadStore(this.datasetPath(entry));
       if (!matchesSnapshot(store.dataset.source, entry)) throw new Error('API snapshot does not match the selected channel and build');
-      validateApiCounts(store.dataset, entry);
+      validateApiSnapshot(store.dataset, entry);
       return store;
     });
   }

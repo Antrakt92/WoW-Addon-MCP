@@ -189,7 +189,7 @@ test('compares pinned API fixtures and histories without blending version snapsh
   ]);
 });
 
-test('invalid callable shapes do not poison a catalog cache after a snapshot is repaired', async (t) => {
+test('invalid API entry shapes do not poison a catalog cache after a snapshot is repaired', async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'wow-invalid-callable-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const bundled = await loadCatalog();
@@ -202,7 +202,7 @@ test('invalid callable shapes do not poison a catalog cache after a snapshot is 
   }, path.join(directory, 'manifest.json'));
 
   const [first, ...others] = api.functions;
-  for (const invalid of [{ arguments: null }, { returns: [null] }]) {
+  for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { namespace: 1 }]) {
     await writeFile(archive, gzipSync(JSON.stringify({ ...api, functions: [{ ...first, ...invalid }, ...others] })));
     await assert.rejects(catalog.store(), /Invalid API snapshot callable entry/);
     assert.equal(catalog.cache.size, 0);
@@ -215,6 +215,18 @@ test('invalid callable shapes do not poison a catalog cache after a snapshot is 
   })));
   await assert.rejects(catalog.store(), /Invalid API snapshot widget entry/);
   assert.equal(catalog.cache.size, 0);
+
+  for (const [category, invalid] of [
+    ['events', { literalName: 1 }],
+    ['structures', { namespace: 1 }],
+    ['enumerations', { documentation: {} }],
+    ['systems', { name: null }],
+  ]) {
+    const [head, ...rest] = api[category];
+    await writeFile(archive, gzipSync(JSON.stringify({ ...api, [category]: [{ ...head, ...invalid }, ...rest] })));
+    await assert.rejects(catalog.store(), /Invalid API snapshot entry/);
+    assert.equal(catalog.cache.size, 0);
+  }
 
   await writeFile(archive, gzipSync(JSON.stringify(api)));
   assert.equal((await catalog.store()).lookup(first.fullName, 'function')[0].entry.fullName, first.fullName);
