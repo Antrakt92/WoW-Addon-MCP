@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.1 — 2026-12-05
+
+This update improves catalog recovery and reduces work during FrameXML searches.
+
+### Fixed
+
+- Reject malformed API entries before caching a snapshot. After replacing a damaged archive, retry the query on the same connection.
+- Preserve earlier source references when a more complete declaration of the same type is selected during a catalog build.
+- Report the original archive build failure alongside any error removing its temporary file.
+
+### Improved
+
+- Sort only the FrameXML search groups needed for the requested page. Result order and pagination stay consistent with 0.9.0.
+
+### Upgrade
+
+Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection.
+
 ## 0.9.0 — 2026-12-03
 
 This release makes it easier to verify the exact WoW client build and catalog behind an MCP response, and to trace restriction and widget results back to Blizzard sources.
