@@ -28,7 +28,7 @@ function exactNames(entryKind, entry) {
 }
 
 function score(entry, query, entryKind) {
-  const exact = (entryKind ? exactNames(entryKind, entry) : [entry.name]).filter(Boolean).map(normalized);
+  const exact = exactNames(entryKind, entry).map(normalized);
   if (exact.includes(query)) return 0;
   const shortName = entry.name ? normalized(entry.name) : '';
   if (shortName === query) return 1;
@@ -53,15 +53,31 @@ function hasSecurityMetadata(value) {
 function resourceMatches(resources, query, { kind, exact = false, limit = 20, offset = 0 } = {}) {
   if (!resources) return { available: false, total: 0, entries: [] };
   const needle = normalized(query.trim());
-  const matches = resources.entries
-    .filter((entry) => (!kind || entry.kind === kind) && (exact
-      ? normalized(entry.name) === needle : normalized(entry.name).includes(needle)))
-    .sort((a, b) => score(a, needle) - score(b, needle)
-      || Number(a.sourceKind === 'framexml-reference') - Number(b.sourceKind === 'framexml-reference')
-      || a.name.localeCompare(b.name) || a.sourceFile.localeCompare(b.sourceFile) || a.sourceLine - b.sourceLine);
+  const exactMatches = [];
+  const prefixMatches = [];
+  const partialMatches = [];
+  for (const entry of resources.entries) {
+    if (kind && entry.kind !== kind) continue;
+    const name = normalized(entry.name);
+    if (name === needle) exactMatches.push(entry);
+    else if (!exact && name.startsWith(needle)) prefixMatches.push(entry);
+    else if (!exact && name.includes(needle)) partialMatches.push(entry);
+  }
+  const compareSources = (a, b) => Number(a.sourceKind === 'framexml-reference') - Number(b.sourceKind === 'framexml-reference')
+    || a.name.localeCompare(b.name) || a.sourceFile.localeCompare(b.sourceFile) || a.sourceLine - b.sourceLine;
+  const groups = [exactMatches, prefixMatches, partialMatches];
+  const total = groups.reduce((count, group) => count + group.length, 0);
+  let entries = [];
+  let start = 0;
+  for (const group of groups) {
+    const end = start + group.length;
+    if (end > offset && start < offset + limit) {
+      entries = entries.concat(group.sort(compareSources).slice(Math.max(0, offset - start), offset + limit - start));
+    }
+    start = end;
+  }
   return { available: true, scope: resources.scope, coverage: resources.coverage,
-    total: matches.length, offset, nextOffset: offset + limit < matches.length ? offset + limit : null,
-    entries: matches.slice(offset, offset + limit) };
+    total, offset, nextOffset: offset + limit < total ? offset + limit : null, entries };
 }
 
 export class WowApiStore {

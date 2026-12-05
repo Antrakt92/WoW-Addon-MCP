@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { loadCatalog } from '../src/data-store.mjs';
+import { loadCatalog, WowApiStore } from '../src/data-store.mjs';
 import { intrinsicMixinEvidence } from '../src/intrinsic-mixin-evidence.mjs';
 import { createServer } from '../src/server.mjs';
 
@@ -58,6 +58,23 @@ test('returns resource results with caching disabled and paginates consistently'
   assert.deepEqual(combined.entries, [...first.entries, ...second.entries]);
   assert.equal(catalog.resourceCache.size, 0);
   assert.equal(catalog.cache.size, 0);
+});
+
+test('resource pages preserve exact, prefix and fragment ranks across page boundaries', () => {
+  const entries = [
+    ['OtherWidget', 'framexml-definition', 7],
+    ['WidgetChild', 'framexml-reference', 8],
+    ['Widget', 'framexml-reference', 1],
+    ['Widget', 'framexml-definition', 2],
+    ['WidgetParent', 'framexml-definition', 6],
+    ['Widget', 'framexml-definition', 3],
+  ].map(([name, sourceKind, sourceLine]) => ({ name, sourceKind, sourceLine, sourceFile: 'example.lua', kind: 'symbol' }));
+  const store = new WowApiStore({ resources: { entries } });
+  const pages = [0, 2, 4, 6].map((offset) => store.resources(' Widget ', { limit: 2, offset }));
+  assert.deepEqual(pages.map((page) => page.entries.map((entry) => entry.sourceLine)), [[2, 3], [1, 6], [8, 7], []]);
+  assert.deepEqual(pages.map((page) => page.nextOffset), [2, 4, null, null]);
+  assert.ok(pages.every((page) => page.total === entries.length));
+  assert.deepEqual(store.resources('widget', { exact: true }).entries.map((entry) => entry.sourceLine), [2, 3, 1]);
 });
 
 test('intrinsic widget lookup links public XML mixin and method definitions separately in both channels', async (t) => {
