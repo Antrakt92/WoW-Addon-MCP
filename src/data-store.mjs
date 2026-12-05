@@ -28,7 +28,7 @@ function exactNames(entryKind, entry) {
 }
 
 function score(entry, query, entryKind) {
-  const exact = (entryKind ? exactNames(entryKind, entry) : [entry.name]).filter(Boolean).map(normalized);
+  const exact = exactNames(entryKind, entry).map(normalized);
   if (exact.includes(query)) return 0;
   const shortName = entry.name ? normalized(entry.name) : '';
   if (shortName === query) return 1;
@@ -53,15 +53,31 @@ function hasSecurityMetadata(value) {
 function resourceMatches(resources, query, { kind, exact = false, limit = 20, offset = 0 } = {}) {
   if (!resources) return { available: false, total: 0, entries: [] };
   const needle = normalized(query.trim());
-  const matches = resources.entries
-    .filter((entry) => (!kind || entry.kind === kind) && (exact
-      ? normalized(entry.name) === needle : normalized(entry.name).includes(needle)))
-    .sort((a, b) => score(a, needle) - score(b, needle)
-      || Number(a.sourceKind === 'framexml-reference') - Number(b.sourceKind === 'framexml-reference')
-      || a.name.localeCompare(b.name) || a.sourceFile.localeCompare(b.sourceFile) || a.sourceLine - b.sourceLine);
+  const exactMatches = [];
+  const prefixMatches = [];
+  const partialMatches = [];
+  for (const entry of resources.entries) {
+    if (kind && entry.kind !== kind) continue;
+    const name = normalized(entry.name);
+    if (name === needle) exactMatches.push(entry);
+    else if (!exact && name.startsWith(needle)) prefixMatches.push(entry);
+    else if (!exact && name.includes(needle)) partialMatches.push(entry);
+  }
+  const compareSources = (a, b) => Number(a.sourceKind === 'framexml-reference') - Number(b.sourceKind === 'framexml-reference')
+    || a.name.localeCompare(b.name) || a.sourceFile.localeCompare(b.sourceFile) || a.sourceLine - b.sourceLine;
+  const groups = [exactMatches, prefixMatches, partialMatches];
+  const total = groups.reduce((count, group) => count + group.length, 0);
+  let entries = [];
+  let start = 0;
+  for (const group of groups) {
+    const end = start + group.length;
+    if (end > offset && start < offset + limit) {
+      entries = entries.concat(group.sort(compareSources).slice(Math.max(0, offset - start), offset + limit - start));
+    }
+    start = end;
+  }
   return { available: true, scope: resources.scope, coverage: resources.coverage,
-    total: matches.length, offset, nextOffset: offset + limit < matches.length ? offset + limit : null,
-    entries: matches.slice(offset, offset + limit) };
+    total, offset, nextOffset: offset + limit < total ? offset + limit : null, entries };
 }
 
 export class WowApiStore {
@@ -239,15 +255,43 @@ function matchesCounts(expected, actual, fields) {
   });
 }
 
-function validateApiCounts(dataset, entry) {
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isSearchableEntry(entry) {
+  return isRecord(entry) && typeof entry.name === 'string'
+    && (entry.documentation == null || Array.isArray(entry.documentation))
+    && (entry.namespace == null || typeof entry.namespace === 'string');
+}
+
+function isCallableEntry(api) {
+  return isSearchableEntry(api) && (api.kind === 'function' || api.kind === 'method')
+    && typeof api.fullName === 'string' && isRecord(api.metadata)
+    && Array.isArray(api.arguments) && api.arguments.every(isRecord)
+    && Array.isArray(api.returns) && api.returns.every(isRecord);
+}
+
+function validateApiSnapshot(dataset, entry) {
   const actual = {
     systems: dataset.systems.length, functions: 0, methods: 0, events: dataset.events.length,
     enumerations: dataset.enumerations.length, structures: dataset.structures.length, widgets: dataset.widgets.length,
   };
   for (const api of dataset.functions) {
-    if (api?.kind === 'function') actual.functions += 1;
-    else if (api?.kind === 'method') actual.methods += 1;
-    else throw new Error('Invalid API snapshot callable entry');
+    if (!isCallableEntry(api)) throw new Error('Invalid API snapshot callable entry');
+    if (api.kind === 'function') actual.functions += 1;
+    else actual.methods += 1;
+  }
+  for (const widget of dataset.widgets) {
+    if (!isSearchableEntry(widget) || (widget.inherits != null
+      && (!Array.isArray(widget.inherits) || widget.inherits.some((parent) => typeof parent !== 'string')))
+      || !Array.isArray(widget.methods) || widget.methods.some((method) => !isCallableEntry(method) || method.kind !== 'method')) {
+      throw new Error('Invalid API snapshot widget entry');
+    }
+  }
+  if ([dataset.systems, dataset.enumerations, dataset.structures].some((entries) => entries.some((api) => !isSearchableEntry(api)))
+    || dataset.events.some((event) => !isSearchableEntry(event) || typeof event.literalName !== 'string')) {
+    throw new Error('Invalid API snapshot entry');
   }
   if (!matchesCounts(dataset.stats, actual, API_STATS) || !matchesCounts(entry.stats, actual, API_STATS)) {
     throw new Error('API snapshot statistics do not match the stored entries or dataset manifest');
@@ -406,7 +450,7 @@ export class DatasetCatalog {
     return this.#readSnapshot(entry.version, this.cache, this.#apiLoads, async () => {
       const store = await loadStore(this.datasetPath(entry));
       if (!matchesSnapshot(store.dataset.source, entry)) throw new Error('API snapshot does not match the selected channel and build');
-      validateApiCounts(store.dataset, entry);
+      validateApiSnapshot(store.dataset, entry);
       return store;
     });
   }

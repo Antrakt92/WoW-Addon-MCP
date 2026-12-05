@@ -14,19 +14,22 @@ export async function writeArchiveBytes(output, compressed) {
   await mkdir(path.dirname(output), { recursive: true });
   const temporary = `${output}.tmp`;
   const handle = await open(temporary, 'wx');
-  try {
-    try {
-      await handle.writeFile(compressed);
-    } finally {
-      await handle.close();
-    }
+  const failures = [];
+  await handle.writeFile(compressed).catch((error) => failures.push(error));
+  await handle.close().catch((error) => failures.push(error));
+  if (!failures.length) {
     await link(temporary, output).catch(async (error) => {
       if (error.code !== 'EEXIST') throw error;
       if (!(await readFile(output)).equals(compressed)) throw new Error(`Archive content conflicts at ${output}`, { cause: error });
-    });
-  } finally {
-    await unlink(temporary);
+    }).catch((error) => failures.push(error));
   }
+  await unlink(temporary).catch((error) => {
+    if (error.code !== 'ENOENT') {
+      failures.push(new Error(`Could not remove temporary archive ${temporary}: ${error.message}`, { cause: error }));
+    }
+  });
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, failures.map((error) => error.message).join('; '));
   return compressed.length;
 }
 

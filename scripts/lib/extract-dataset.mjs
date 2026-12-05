@@ -213,6 +213,7 @@ function resolveTypeConflict(left, right, name) {
       AlternateSourceFiles: [...new Set([
         ...(selected.metadata.AlternateSourceFiles ?? []),
         alternate.sourceFile,
+        ...(alternate.metadata.AlternateSourceFiles ?? []),
       ])],
     },
   };

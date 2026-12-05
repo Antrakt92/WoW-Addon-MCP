@@ -82,6 +82,48 @@ test('preparing a replacement keeps the current archive readable and supports re
   assert.equal((await prepare({ build: 70962 }, { previous: next.path })).path, next.path);
 });
 
+test('archive publication reports both the write failure and failed staging cleanup', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-archive-retry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const output = path.join(root, 'snapshot.json.gz');
+  const helper = new URL('../scripts/lib/dataset-archive.mjs', import.meta.url).href;
+  const script = `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+
+    const output = process.argv[1];
+    const link = fs.link;
+    const unlink = fs.unlink;
+    let fail = true;
+    fs.link = async (...args) => {
+      if (fail) throw new Error('injected archive publication failure');
+      return link(...args);
+    };
+    fs.unlink = async (...args) => {
+      if (fail) throw new Error('injected archive cleanup failure');
+      return unlink(...args);
+    };
+    syncBuiltinESMExports();
+
+    const { writeArchiveBytes } = await import(process.argv[2]);
+    const bytes = Buffer.from('archive fixture');
+    await assert.rejects(writeArchiveBytes(output, bytes), (error) => {
+      assert.match(error.message, /injected archive publication failure/);
+      assert.match(error.message, /injected archive cleanup failure/);
+      return true;
+    });
+    await assert.rejects(fs.access(output), { code: 'ENOENT' });
+    assert.deepEqual(await fs.readFile(output + '.tmp'), bytes);
+    fail = false;
+    await fs.unlink(output + '.tmp');
+    await writeArchiveBytes(output, bytes);
+    assert.deepEqual(await fs.readFile(output), bytes);
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script, output, helper], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 async function fixture(t, { version = '12.1.5.70961', subject = '12.1.5 (70961)' } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-build-'));
   t.after(() => rm(root, { recursive: true, force: true }));

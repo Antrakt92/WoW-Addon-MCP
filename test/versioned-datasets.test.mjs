@@ -189,6 +189,49 @@ test('compares pinned API fixtures and histories without blending version snapsh
   ]);
 });
 
+test('invalid API entry shapes do not poison a catalog cache after a snapshot is repaired', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'wow-invalid-callable-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const bundled = await loadCatalog();
+  const api = (await bundled.store()).dataset;
+  const { patch: version, version: clientVersion, build, commit } = api.source;
+  const file = 'snapshot.json.gz';
+  const archive = path.join(directory, file);
+  const catalog = new DatasetCatalog({
+    schemaVersion: 1, channel: 'retail', default: version, versions: [{ version, clientVersion, build, commit, file }],
+  }, path.join(directory, 'manifest.json'));
+
+  const [first, ...others] = api.functions;
+  for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { namespace: 1 }]) {
+    await writeFile(archive, gzipSync(JSON.stringify({ ...api, functions: [{ ...first, ...invalid }, ...others] })));
+    await assert.rejects(catalog.store(), /Invalid API snapshot callable entry/);
+    assert.equal(catalog.cache.size, 0);
+  }
+  const widget = api.widgets.find(({ methods }) => methods.length);
+  const [method, ...methods] = widget.methods;
+  const invalidWidget = { ...widget, methods: [{ ...method, arguments: [null] }, ...methods] };
+  await writeFile(archive, gzipSync(JSON.stringify({
+    ...api, widgets: api.widgets.map((entry) => entry === widget ? invalidWidget : entry),
+  })));
+  await assert.rejects(catalog.store(), /Invalid API snapshot widget entry/);
+  assert.equal(catalog.cache.size, 0);
+
+  for (const [category, invalid] of [
+    ['events', { literalName: 1 }],
+    ['structures', { namespace: 1 }],
+    ['enumerations', { documentation: {} }],
+    ['systems', { name: null }],
+  ]) {
+    const [head, ...rest] = api[category];
+    await writeFile(archive, gzipSync(JSON.stringify({ ...api, [category]: [{ ...head, ...invalid }, ...rest] })));
+    await assert.rejects(catalog.store(), /Invalid API snapshot entry/);
+    assert.equal(catalog.cache.size, 0);
+  }
+
+  await writeFile(archive, gzipSync(JSON.stringify(api)));
+  assert.equal((await catalog.store()).lookup(first.fullName, 'function')[0].entry.fullName, first.fullName);
+});
+
 test('accepts qualified event identities in comparisons and history', async () => {
   const catalog = await loadCatalog();
   const name = 'C_CurrencyInfo.ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED';
