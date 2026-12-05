@@ -255,15 +255,31 @@ function matchesCounts(expected, actual, fields) {
   });
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isCallableEntry(api) {
+  return isRecord(api) && (api.kind === 'function' || api.kind === 'method')
+    && typeof api.name === 'string' && typeof api.fullName === 'string' && isRecord(api.metadata)
+    && Array.isArray(api.arguments) && api.arguments.every(isRecord)
+    && Array.isArray(api.returns) && api.returns.every(isRecord);
+}
+
 function validateApiCounts(dataset, entry) {
   const actual = {
     systems: dataset.systems.length, functions: 0, methods: 0, events: dataset.events.length,
     enumerations: dataset.enumerations.length, structures: dataset.structures.length, widgets: dataset.widgets.length,
   };
   for (const api of dataset.functions) {
-    if (api?.kind === 'function') actual.functions += 1;
-    else if (api?.kind === 'method') actual.methods += 1;
-    else throw new Error('Invalid API snapshot callable entry');
+    if (!isCallableEntry(api)) throw new Error('Invalid API snapshot callable entry');
+    if (api.kind === 'function') actual.functions += 1;
+    else actual.methods += 1;
+  }
+  for (const widget of dataset.widgets) {
+    if (!Array.isArray(widget?.methods) || widget.methods.some((method) => !isCallableEntry(method) || method.kind !== 'method')) {
+      throw new Error('Invalid API snapshot widget entry');
+    }
   }
   if (!matchesCounts(dataset.stats, actual, API_STATS) || !matchesCounts(entry.stats, actual, API_STATS)) {
     throw new Error('API snapshot statistics do not match the stored entries or dataset manifest');
