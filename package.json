@@ -1,6 +1,6 @@
 {
   "name": "wow-addon-api-mcp",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Versioned, standalone MCP server for the World of Warcraft AddOn API",
   "type": "module",
   "bin": {

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.2 — 2026-12-08
+
+### Catalog updates
+
+- Match Retail `12.1.7.71319` and Forever `1.60.1.71309` exactly, with updated API and FrameXML snapshots and reviewed coordinate evidence for both builds.
+
+### Fixed
+
+- Keep API declarations available when the resource index in a combined archive is damaged. After replacing the archive, retry the resource query on the same connection.
+- Preserve the original manifest write error when closing or removing the temporary file also fails.
+- Reject unknown `data:summary` options and extra manifest paths instead of silently reporting on a different catalog.
+
+### Improved
+
+- `get_widget_methods` names uncataloged parent widgets when the inherited method list is partial.
+- CLI help, version output and argument validation run without starting the MCP server.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection to load the updated catalog.
+
 ## 0.9.1 — 2026-12-05
 
 This update improves catalog recovery and reduces work during FrameXML searches.
