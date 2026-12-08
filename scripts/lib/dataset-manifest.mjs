@@ -43,22 +43,26 @@ export async function updateManifest(manifestPath, entry, channel = 'retail') {
   };
   const temporary = `${manifestPath}.tmp`;
   const handle = await open(temporary, 'wx');
+  const failures = [];
   try {
-    try {
-      await handle.writeFile(`${JSON.stringify(updated, null, 2)}\n`);
-    } finally {
-      await handle.close();
-    }
-    await rename(temporary, manifestPath);
+    await handle.writeFile(`${JSON.stringify(updated, null, 2)}\n`);
   } catch (error) {
-    try {
-      await unlink(temporary);
-    } catch (cleanupError) {
-      if (cleanupError.code !== 'ENOENT') {
-        throw new Error(`${error.message}; could not remove temporary manifest: ${cleanupError.message}`, { cause: error });
-      }
-    }
-    throw error;
+    failures.push(error);
   }
-  return updated;
+  await handle.close().catch((error) => failures.push(error));
+  if (!failures.length) {
+    try {
+      await rename(temporary, manifestPath);
+      return updated;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  await unlink(temporary).catch((error) => {
+    if (error.code !== 'ENOENT') {
+      failures.push(new Error(`Could not remove temporary manifest ${temporary}: ${error.message}`, { cause: error }));
+    }
+  });
+  if (failures.length === 1) throw failures[0];
+  throw new AggregateError(failures, failures.map((error) => error.message).join('; '));
 }

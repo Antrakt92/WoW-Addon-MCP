@@ -11,6 +11,7 @@ import { prepareCatalogArchive, writeArchiveBytes } from '../scripts/lib/dataset
 const builder = fileURLToPath(new URL('../scripts/build-dataset.mjs', import.meta.url));
 const updater = fileURLToPath(new URL('../scripts/update-data.mjs', import.meta.url));
 const history = fileURLToPath(new URL('../scripts/build-history.mjs', import.meta.url));
+const summary = fileURLToPath(new URL('../scripts/dataset-summary.mjs', import.meta.url));
 
 test('history accepts patch and exact-build bounds without excluding the selected build', () => {
   const prior = { version: '12.1.0', build: '70100' };
@@ -54,6 +55,52 @@ test('manifest rename failure keeps the old catalog readable and allows a retry'
     "fail = false;",
     "assert.equal((await updateManifest(manifest, entry)).versions[0].clientVersion, entry.clientVersion);",
   ].join('\n');
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script, manifest, helper], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('manifest update reports a write failure even if closing the staging file also fails', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-manifest-write-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = path.join(root, 'manifest.json');
+  const helper = new URL('../scripts/lib/dataset-manifest.mjs', import.meta.url).href;
+  const script = `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+
+    const manifest = process.argv[1];
+    const originalOpen = fs.open;
+    let fail = false;
+    fs.open = async (...args) => {
+      const handle = await originalOpen(...args);
+      if (!fail) return handle;
+      return {
+        async writeFile() { throw new Error('injected manifest write failure'); },
+        async close() {
+          await handle.close();
+          throw new Error('injected manifest close failure');
+        },
+      };
+    };
+    syncBuiltinESMExports();
+
+    const { updateManifest } = await import(process.argv[2]);
+    const previous = { version: '12.1.5', clientVersion: '12.1.5.70961' };
+    const next = { ...previous, clientVersion: '12.1.5.70963' };
+    await updateManifest(manifest, previous);
+    const before = await fs.readFile(manifest, 'utf8');
+    fail = true;
+    await assert.rejects(updateManifest(manifest, next), (error) => {
+      assert.match(error.message, /injected manifest write failure/);
+      assert.match(error.message, /injected manifest close failure/);
+      return true;
+    });
+    assert.equal(await fs.readFile(manifest, 'utf8'), before);
+    await assert.rejects(fs.access(manifest + '.tmp'), { code: 'ENOENT' });
+    fail = false;
+    assert.deepEqual((await updateManifest(manifest, next)).versions, [next]);
+  `;
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script, manifest, helper], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
 });
@@ -398,6 +445,30 @@ test('refresh and history reject unknown options and missing values before Git o
     assert.match(result.stderr, message);
   }
   await assert.rejects(readFile(path.join(directory, '.cache')), { code: 'ENOENT' });
+});
+
+test('dataset summary reads one manifest and rejects ignored arguments', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'wow-dataset-summary-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const manifest = { schemaVersion: 1, channel: 'forever', default: '1.60.1', versions: [] };
+  await writeFile(path.join(directory, 'forever.json'), JSON.stringify(manifest));
+  const run = (...args) => spawnSync(process.execPath, [summary, ...args], { cwd: directory, encoding: 'utf8' });
+
+  const formatted = run('forever.json');
+  assert.equal(formatted.status, 0, formatted.stderr);
+  assert.equal(formatted.stdout.trim(), JSON.stringify(manifest, null, 2));
+  const compact = run('--json', 'forever.json');
+  assert.equal(compact.status, 0, compact.stderr);
+  assert.equal(compact.stdout.trim(), JSON.stringify(manifest));
+  for (const [args, diagnostic] of [
+    [['--jsno', 'forever.json'], /Unknown option '--jsno'/],
+    [['forever.json', 'retail.json'], /one manifest path/],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, diagnostic);
+    assert.equal(result.stdout, '');
+  }
 });
 
 test('history builds isolate temporary checkouts and preserve preexisting worktrees', async (t) => {
