@@ -295,3 +295,42 @@ test('shares concurrent API loads and retries failed reads without caching the f
   assert.strictEqual(await catalog.store(), patch);
   await assert.rejects(loadCatalog(undefined, { cacheSize: -1 }), /cache size/i);
 });
+
+test('preserves API lookups and retries repaired resources in combined snapshots', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'wow-inline-resource-retry-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const version = '12.1.0';
+  const build = '69587';
+  const clientVersion = `${version}.${build}`;
+  const { commit, file } = archiveLocation;
+  const catalog = new DatasetCatalog({
+    schemaVersion: 1, channel: 'retail', default: version,
+    versions: [{ version, clientVersion, build, commit, file, resourceCounts: { symbol: 1 } }],
+  }, path.join(directory, 'manifest.json'));
+  const snapshot = {
+    schemaVersion: 1,
+    source: { patch: version, version: clientVersion, build, commit },
+    functions: [{
+      kind: 'function', name: 'CreateFrame', fullName: 'CreateFrame', arguments: [], returns: [], metadata: {},
+    }],
+    events: [], enumerations: [], structures: [], systems: [], widgets: [],
+  };
+  const writeSnapshot = (entries) => writeFile(path.join(directory, file),
+    gzipSync(JSON.stringify({ ...snapshot, resources: { entries } })));
+  await writeSnapshot([]);
+  const [declarations, byPatch, byBuild] = await Promise.allSettled([
+    catalog.store(), catalog.lookupResources('CreateFrame', { version }), catalog.lookupResources('CreateFrame', { version: build }),
+  ]);
+  assert.equal(declarations.status, 'fulfilled');
+  assert.equal(declarations.value.lookup('CreateFrame', 'function').length, 1);
+  for (const result of [byPatch, byBuild]) {
+    assert.equal(result.status, 'rejected');
+    assert.match(result.reason.message, /Resource snapshot counts do not match/);
+  }
+  await writeSnapshot([{
+    kind: 'symbol', name: 'CreateFrame', sourceKind: 'framexml-reference', sourceFile: 'Example.lua', sourceLine: 1,
+  }]);
+  const result = await catalog.lookupResources('CreateFrame', { version: clientVersion, exact: true });
+  assert.equal(result.entries[0].name, 'CreateFrame');
+  assert.equal(result.total, 1);
+});

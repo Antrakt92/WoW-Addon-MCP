@@ -309,6 +309,12 @@ test('default MCP exposes both channels with required per-call targets and no im
       const widget = await call('get_widget_methods', { ...target, name: 'Frame' });
       assert.match(widget, /Inherits:/);
       assert.match(widget, /Frame:GetBoundsRect\(\).*ConditionalSecret/);
+      assert.doesNotMatch(widget, /Inherited method coverage is partial/);
+      const model = await call('get_widget_methods', { ...target, name: 'CinematicModel' });
+      assert.match(model, /Inherited method coverage is partial\. No catalog entry was found for PlayerModel\./);
+      assert.match(model, /CinematicModel:/);
+      const directModel = await call('get_widget_methods', { ...target, name: 'CinematicModel', include_inherited: false });
+      assert.doesNotMatch(directModel, /Inherited method coverage is partial/);
       const slider = await call('get_widget_methods', { ...target, name: 'SimpleSliderAPI', include_inherited: false });
       assert.match(slider, /Slider:SetOrientation\(orientation: Orientation\)/);
       assert.doesNotMatch(slider, /ScriptRegion:SetScript/);

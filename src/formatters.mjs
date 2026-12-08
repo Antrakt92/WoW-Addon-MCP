@@ -40,6 +40,9 @@ export function formatEntry(entryKind, entry, sourceCommit) {
   if (entry.namespace) lines.push(`Namespace: ${entry.namespace}`);
   if (entry.owner) lines.push(`Owner: ${entry.owner}`);
   if (entry.inherits?.length) lines.push(`Inherits: ${entry.inherits.join(', ')}`);
+  if (entryKind === 'widget' && entry.uncatalogedParents?.length) {
+    lines.push(`Inherited method coverage is partial. No catalog entry was found for ${entry.uncatalogedParents.join(', ')}.`);
+  }
   if (entry.sourceKind) lines.push(`Source kind: ${entry.sourceKind}`);
   if (entry.documentation?.length) lines.push('', entry.documentation.join('\n\n'));
   lines.push(section('Arguments', entry.arguments), section('Returns', entry.returns), section('Payload', entry.payload), section('Fields', entry.fields), section('Methods', entry.methods?.map(formatMethod).join('\n')), section('Metadata', entry.metadata));
