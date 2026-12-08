@@ -2,11 +2,6 @@
 
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-
-import { createServer } from './server.mjs';
-
-const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
 const { values: options } = parseArgs({
   options: {
@@ -26,11 +21,12 @@ if (options.help) {
   console.log('Usage: wow-addon-api-mcp [--channel retail|forever] [--runtime-data PATH]...');
   console.log('Options: --dataset-info, --list-versions, --version, --help');
 } else if (options.version) {
+  const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   console.log(packageJson.version);
 } else {
+  const { createServer } = await import('./server.mjs');
   const inventoryMode = options['dataset-info'] || options['list-versions'];
   const { server, catalog, catalogs } = await createServer({
-    packageVersion: packageJson.version,
     channel: options.channel,
     runtimeDataPath: inventoryMode ? [] : options['runtime-data'],
   });
@@ -40,6 +36,7 @@ if (options.help) {
     console.log([...catalogs.values()].flatMap((selected) => selected.listVersions().map((entry) =>
       `${catalog ? '' : entry.channel + '\t'}${entry.version}\t${entry.build}${entry.default ? '\tlatest' : ''}`)).join('\n'));
   } else {
+    const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
     await server.connect(new StdioServerTransport());
   }
 }
