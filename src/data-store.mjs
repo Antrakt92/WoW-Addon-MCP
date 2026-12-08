@@ -185,12 +185,16 @@ export class WowApiStore {
 
     const methods = new Map(direct.methods.map((method) => [method.name, method]));
     const visited = new Set([direct.name]);
+    const uncatalogedParents = [];
     const addParents = (widget) => {
       for (const parentName of widget.inherits ?? []) {
         if (visited.has(parentName)) continue;
         visited.add(parentName);
         const parent = this.lookup(parentName, 'widget')[0]?.entry;
-        if (!parent) continue;
+        if (!parent) {
+          uncatalogedParents.push(parentName);
+          continue;
+        }
         for (const method of parent.methods) {
           if (!methods.has(method.name)) methods.set(method.name, method);
         }
@@ -198,7 +202,11 @@ export class WowApiStore {
       }
     };
     addParents(direct);
-    return { ...direct, methods: [...methods.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+    return {
+      ...direct,
+      methods: [...methods.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      ...(uncatalogedParents.length ? { uncatalogedParents } : {}),
+    };
   }
 
   restrictions(query = '', limit = 50) {
@@ -429,7 +437,13 @@ export class DatasetCatalog {
       const store = await this.store(version);
       const { resources } = store.dataset;
       if (resources !== undefined || entry.resourceCounts !== undefined || entry.resourceCoverage !== undefined) {
-        validateResourceIndex(resources, entry);
+        try {
+          validateResourceIndex(resources, entry);
+        } catch (error) {
+          // Keep declarations usable while allowing a repaired resource index to be reread.
+          if (this.cache.get(entry.version) === store) this.cache.delete(entry.version);
+          throw error;
+        }
       }
       return store.resources(query, options);
     }
