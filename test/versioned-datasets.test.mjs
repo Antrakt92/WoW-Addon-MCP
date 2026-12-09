@@ -189,7 +189,7 @@ test('compares pinned API fixtures and histories without blending version snapsh
   ]);
 });
 
-test('invalid API entry shapes do not poison a catalog cache after a snapshot is repaired', async (t) => {
+test('invalid API entry shapes and duplicate identities do not poison a repaired snapshot', async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'wow-invalid-callable-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const bundled = await loadCatalog();
@@ -202,7 +202,7 @@ test('invalid API entry shapes do not poison a catalog cache after a snapshot is
   }, path.join(directory, 'manifest.json'));
 
   const [first, ...others] = api.functions;
-  for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { namespace: 1 }]) {
+  for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { documentation: ['Valid line', 42] }, { namespace: 1 }]) {
     await writeFile(archive, gzipSync(JSON.stringify({ ...api, functions: [{ ...first, ...invalid }, ...others] })));
     await assert.rejects(catalog.store(), /Invalid API snapshot callable entry/);
     assert.equal(catalog.cache.size, 0);
@@ -216,6 +216,13 @@ test('invalid API entry shapes do not poison a catalog cache after a snapshot is
   await assert.rejects(catalog.store(), /Invalid API snapshot widget entry/);
   assert.equal(catalog.cache.size, 0);
 
+  const duplicateMethods = { ...widget, methods: [...widget.methods, { ...method, documentation: ['Conflicting method'] }] };
+  await writeFile(archive, gzipSync(JSON.stringify({
+    ...api, widgets: api.widgets.map((entry) => entry === widget ? duplicateMethods : entry),
+  })));
+  await assert.rejects(catalog.store(), /Duplicate API snapshot widget method identity/);
+  assert.equal(catalog.cache.size, 0);
+
   for (const [category, invalid] of [
     ['events', { literalName: 1 }],
     ['structures', { namespace: 1 }],
@@ -225,6 +232,14 @@ test('invalid API entry shapes do not poison a catalog cache after a snapshot is
     const [head, ...rest] = api[category];
     await writeFile(archive, gzipSync(JSON.stringify({ ...api, [category]: [{ ...head, ...invalid }, ...rest] })));
     await assert.rejects(catalog.store(), /Invalid API snapshot entry/);
+    assert.equal(catalog.cache.size, 0);
+  }
+
+  for (const category of ['functions', 'events', 'structures', 'enumerations', 'systems', 'widgets']) {
+    const [original, , ...rest] = api[category];
+    const duplicate = { ...original, documentation: ['Conflicting declaration'] };
+    await writeFile(archive, gzipSync(JSON.stringify({ ...api, [category]: [original, duplicate, ...rest] })));
+    await assert.rejects(catalog.store(), /Duplicate API snapshot .* identity/);
     assert.equal(catalog.cache.size, 0);
   }
 

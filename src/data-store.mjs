@@ -269,7 +269,8 @@ function isRecord(value) {
 
 function isSearchableEntry(entry) {
   return isRecord(entry) && typeof entry.name === 'string'
-    && (entry.documentation == null || Array.isArray(entry.documentation))
+    && (entry.documentation == null || (Array.isArray(entry.documentation)
+      && entry.documentation.every((line) => typeof line === 'string')))
     && (entry.namespace == null || typeof entry.namespace === 'string');
 }
 
@@ -280,7 +281,16 @@ function isCallableEntry(api) {
     && Array.isArray(api.returns) && api.returns.every(isRecord);
 }
 
-function validateApiSnapshot(dataset, entry) {
+function requireUniqueIdentities(entries, kind, identify) {
+  const identities = new Set();
+  for (const api of entries) {
+    const identity = identify(api);
+    if (identities.has(identity)) throw new Error(`Duplicate API snapshot ${kind} identity: ${identity}`);
+    identities.add(identity);
+  }
+}
+
+function validateApiSnapshot({ dataset, categories }, entry) {
   const actual = {
     systems: dataset.systems.length, functions: 0, methods: 0, events: dataset.events.length,
     enumerations: dataset.enumerations.length, structures: dataset.structures.length, widgets: dataset.widgets.length,
@@ -296,10 +306,14 @@ function validateApiSnapshot(dataset, entry) {
       || !Array.isArray(widget.methods) || widget.methods.some((method) => !isCallableEntry(method) || method.kind !== 'method')) {
       throw new Error('Invalid API snapshot widget entry');
     }
+    requireUniqueIdentities(widget.methods, 'widget method', (method) => `${widget.name}:${method.name}`);
   }
   if ([dataset.systems, dataset.enumerations, dataset.structures].some((entries) => entries.some((api) => !isSearchableEntry(api)))
     || dataset.events.some((event) => !isSearchableEntry(event) || typeof event.literalName !== 'string')) {
     throw new Error('Invalid API snapshot entry');
+  }
+  for (const [kind, entries] of Object.entries(categories)) {
+    requireUniqueIdentities(entries, kind, (api) => entryIdentity(kind, api));
   }
   if (!matchesCounts(dataset.stats, actual, API_STATS) || !matchesCounts(entry.stats, actual, API_STATS)) {
     throw new Error('API snapshot statistics do not match the stored entries or dataset manifest');
@@ -464,7 +478,7 @@ export class DatasetCatalog {
     return this.#readSnapshot(entry.version, this.cache, this.#apiLoads, async () => {
       const store = await loadStore(this.datasetPath(entry));
       if (!matchesSnapshot(store.dataset.source, entry)) throw new Error('API snapshot does not match the selected channel and build');
-      validateApiSnapshot(store.dataset, entry);
+      validateApiSnapshot(store, entry);
       return store;
     });
   }
