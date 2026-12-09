@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { channelManifest, channelProfile, matchesChannel } from '../src/channels.mjs';
+import { DatasetCatalog } from '../src/data-store.mjs';
 
 import { extractDataset } from './lib/extract-dataset.mjs';
 import { patchVersion, readManifest, updateManifest } from './lib/dataset-manifest.mjs';
@@ -141,6 +142,14 @@ async function buildDataset({ channel, sourceRoot, manifestPath, lockPath, optio
   const resourceFile = `resources/${parsedVersion.version}.json.gz`;
   const previous = previousManifest.versions.find((entry) => entry.version === parsedVersion.version);
   const existingResources = !includeResources && previous?.commit === commit ? previous.resourceFile : undefined;
+  if (existingResources) {
+    try {
+      const catalog = new DatasetCatalog(previousManifest, manifestPath);
+      await catalog.lookupResources('', { version: parsedVersion.version, exact: true });
+    } catch (error) {
+      throw new Error(`Cannot retain resource archive ${existingResources}: ${error.message}. Rebuild without --api-only.`, { cause: error });
+    }
+  }
   const resourceOutput = includeResources ? resourceFile : existingResources;
   const retainedArchives = previousManifest.versions
     .filter((entry) => entry.version !== parsedVersion.version)

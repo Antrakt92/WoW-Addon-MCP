@@ -170,7 +170,14 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
     if (name === '..' || name.startsWith('../') || path.isAbsolute(name)) throw new Error('Source include leaves checkout: ' + name);
     let current = path.resolve(sourceRoot);
     for (const part of name.split('/')) {
-      if (!directories.has(current)) directories.set(current, readdirSync(current));
+      if (!directories.has(current)) {
+        try {
+          directories.set(current, readdirSync(current));
+        } catch (error) {
+          if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+          directories.set(current, []);
+        }
+      }
       const matches = directories.get(current).filter((entry) => entry.toLowerCase() === part.toLowerCase());
       if (matches.length > 1) throw new Error('Ambiguous source filename: ' + name);
       if (!matches.length) return null;
@@ -188,22 +195,27 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
   async function include(file, addon) {
     if (!file) return;
     if (files.has(file)) return;
-    if (!['.lua', '.xml'].includes(path.extname(file))) return;
+    const extension = path.extname(file).toLowerCase();
+    if (extension !== '.lua' && extension !== '.xml') return;
     const sourceFile = relative(file);
     if (sourceFile.startsWith('../') || path.isAbsolute(sourceFile)) throw new Error('Source include leaves checkout: ' + sourceFile);
     // Generated contracts are already indexed in the authoritative API catalog.
     if (sourceFile.includes('/Blizzard_APIDocumentation')) return;
     files.set(file, addon);
-    const source = await readFile(file, 'utf8');
+    const source = await readFile(file, 'utf8').catch((error) => {
+      if (error.code !== 'EISDIR') throw error;
+      return incomplete(sourceFile, 'Source include is not a file: ' + sourceFile);
+    });
+    if (source === null) return;
     let parsed;
     try {
-      parsed = file.endsWith('.xml') ? parseResourceXml(source, { channel }) : parseResourceLua(source, sourceFile);
+      parsed = extension === '.xml' ? parseResourceXml(source, { channel }) : parseResourceLua(source, sourceFile);
     } catch (error) {
       incomplete(sourceFile, error.message);
       return;
     }
     parsedFiles++;
-    if (file.endsWith('.xml')) {
+    if (extension === '.xml') {
       entries.push(...parsed.entries.map((entry) => ({ ...entry, sourceFile, addon })));
       for (const included of parsed.includes) await include(resolveInclude(file, included, addon), addon);
     } else {
@@ -230,8 +242,8 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
 
   for (const toc of selected) {
     if (relative(toc).includes('/Blizzard_APIDocumentation')) continue;
-    const source = await readFile(toc, 'utf8');
-    const headers = Object.fromEntries([...source.matchAll(/^##\s*(AllowLoad(?:GameType)?|ExcludeLoadGameType):\s*(.*)$/gmi)]
+    const source = (await readFile(toc, 'utf8')).replace(/^\uFEFF/, '');
+    const headers = Object.fromEntries([...source.matchAll(/^##[ \t]*(AllowLoad(?:GameType)?|ExcludeLoadGameType)[ \t]*:[ \t]*([^\r\n]*)$/gmi)]
       .map((match) => [match[1], match[2].trim()]));
     if (!allowed(headers, channel) || relative(toc).startsWith('Interface/GlueXML/')) {
       excluded.push(relative(toc));
@@ -240,7 +252,7 @@ export async function extractFrameXmlResources(sourceRoot, tocFiles, { allowPart
     const addon = path.basename(path.dirname(toc));
     for (const raw of source.split(/\r?\n/)) {
       if (!raw.trim() || raw.trim().startsWith('#')) continue;
-      const conditions = Object.fromEntries([...raw.matchAll(/\[(AllowLoad(?:GameType)?|ExcludeLoadGameType)\s+([^\]]+)\]/gi)]
+      const conditions = Object.fromEntries([...raw.matchAll(/\[(AllowLoad(?:GameType)?|ExcludeLoadGameType)(?:[ \t]*:[ \t]*|[ \t]+)([^\]]+)\]/gi)]
         .map((match) => [match[1], match[2]]));
       if (!allowed(conditions, channel)) continue;
       const target = raw.replace(/\[(?!Family\]|Game\]|RegionalTextLocale\])[^\]]+\]/g, '').trim();

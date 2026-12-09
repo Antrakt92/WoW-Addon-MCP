@@ -145,6 +145,76 @@ test('selects mainline TOCs and resolves both source include conventions determi
   assert.ok(partial.coverage.issues.some((issue) => issue.message.includes('Missing.lua')));
 });
 
+test('honors TOC colons and whitespace in header and inline load conditions for both channels', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-conditional-toc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tocs = [];
+  const addOns = {
+    Shared: {
+      'Shared.toc': [
+        '## AllowLoadGameType : mainline',
+        'Retail.lua [AllowLoadGameType: standard]',
+        'Forever.lua [AllowLoadGameType:camelot]',
+        'Unlisted.lua [ExcludeLoadGameType : standard, camelot]',
+        'Glue.lua [AllowLoad: Glue]',
+      ].join('\n'),
+      'Retail.lua': 'function RetailOnly() end',
+      'Forever.lua': 'function ForeverOnly() end',
+    },
+    Menu: { 'Menu.toc': '\uFEFF## ExcludeLoadGameType \t: mainline\nMissing.lua' },
+  };
+  for (const [name, files] of Object.entries(addOns)) {
+    const addon = path.join(root, 'Interface', 'AddOns', name);
+    await mkdir(addon, { recursive: true });
+    for (const [file, contents] of Object.entries(files)) await writeFile(path.join(addon, file), contents);
+    tocs.push(path.join(addon, `${name}.toc`));
+  }
+  for (const [channel, expected] of [['retail', 'RetailOnly'], ['forever', 'ForeverOnly']]) {
+    const resources = await extractFrameXmlResources(root, tocs, { channel });
+    assert.equal(resources.coverage.status, 'complete');
+    assert.deepEqual(resources.coverage.excludedAddOns, ['Interface/AddOns/Menu/Menu.toc']);
+    assert.deepEqual(resources.entries.filter(({ sourceKind }) => sourceKind === 'framexml-definition')
+      .map(({ name }) => name), [expected]);
+  }
+});
+
+test('indexes includes with uppercase Lua and XML extensions', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-uppercase-include-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const addon = path.join(root, 'Interface', 'AddOns', 'Example');
+  const toc = path.join(addon, 'Example.toc');
+  await mkdir(addon, { recursive: true });
+  await writeFile(toc, 'Entry.XML\n');
+  await writeFile(path.join(addon, 'Entry.XML'), '<Ui><Script file="Code.LUA"/><Frame name="UpperFrame"/></Ui>');
+  await writeFile(path.join(addon, 'Code.LUA'), 'function UpperMethod() end');
+  const resources = await extractFrameXmlResources(root, [toc]);
+  assert.equal(resources.coverage.status, 'complete');
+  assert.equal(resources.coverage.files, 2);
+  assert.equal(resources.coverage.parsedFiles, 2);
+  assert.ok(resources.entries.some(({ name }) => name === 'UpperFrame'));
+  assert.ok(resources.entries.some(({ name }) => name === 'UpperMethod'));
+});
+
+test('partial resources report invalid include path types and continue through the remaining files', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wow-invalid-include-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const addon = path.join(root, 'Interface', 'AddOns', 'Example');
+  const toc = path.join(addon, 'Example.toc');
+  await mkdir(path.join(addon, 'WrongType.lua'), { recursive: true });
+  await writeFile(toc, 'PlainFile/Subfile.lua\nWrongType.lua\nRealFile.lua\n');
+  await writeFile(path.join(addon, 'PlainFile'), 'Not a directory');
+  await writeFile(path.join(addon, 'RealFile.lua'), 'function StillIndexed() end');
+  await assert.rejects(extractFrameXmlResources(root, [toc]), /Missing source include: .*PlainFile\/Subfile.lua/);
+  const partial = await extractFrameXmlResources(root, [toc], { allowPartial: true });
+  assert.equal(partial.coverage.status, 'partial');
+  assert.deepEqual(partial.coverage.issues.map(({ message }) => message), [
+    'Missing source include: Interface/AddOns/Example/Example.toc -> PlainFile/Subfile.lua',
+    'Source include is not a file: Interface/AddOns/Example/WrongType.lua',
+  ]);
+  assert.equal(partial.coverage.parsedFiles, 1);
+  assert.ok(partial.entries.some(({ name }) => name === 'StillIndexed'));
+});
+
 test('expands regional text locale paths without dropping the TOC placeholder', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wow-locale-toc-'));
   t.after(() => rm(root, { recursive: true, force: true }));
