@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.3 — 2026-12-09
+
+### Catalog updates
+
+- Add the exact Forever `1.60.1.71346` API and FrameXML snapshots, including reviewed coordinate evidence. Retail continues to use `12.1.7.71319`; `get_local_client_builds` reports newer installed builds separately.
+
+### Fixed
+
+- Reject duplicate declarations, duplicate widget methods and malformed documentation when opening an API snapshot. A corrected archive can be loaded on the same connection.
+- Refuse an API-only rebuild when it would retain a missing or invalid resource archive. A full rebuild can repair the catalog.
+- Honor alternate FrameXML TOC directive syntax, a leading UTF-8 BOM, and mixed-case Lua and XML file extensions. Report unavailable inputs as partial when partial coverage is allowed.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection.
+
 ## 0.9.2 — 2026-12-08
 
 ### Catalog updates
