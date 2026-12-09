@@ -5,11 +5,11 @@
   "versions": [
     {
       "version": "1.60.1",
-      "clientVersion": "1.60.1.71309",
-      "build": "71309",
-      "commit": "e52e9b10ac9a55e7e3a7956f407da0872bf8a922",
-      "commitDate": "2026-12-05T01:01:18Z",
-      "file": "snapshots/1.60.1-13a380d2c8d269ad613f.json.gz",
+      "clientVersion": "1.60.1.71346",
+      "build": "71346",
+      "commit": "733304ddcbc8d5253be566457fd2e95f59985d76",
+      "commitDate": "2026-12-09T01:01:37Z",
+      "file": "snapshots/1.60.1-75fd58c3a41b0daad24a.json.gz",
       "stats": {
         "systems": 643,
         "functions": 5147,
@@ -19,9 +19,9 @@
         "structures": 859,
         "widgets": 93
       },
-      "resourceFile": "resources/1.60.1-ea1208456c9eb88aed34.json.gz",
+      "resourceFile": "resources/1.60.1-3f75d43039cda14c44e4.json.gz",
       "resourceCounts": {
-        "symbol": 57294,
+        "symbol": 57295,
         "template": 3285,
         "mixin": 3040,
         "frame": 2420,

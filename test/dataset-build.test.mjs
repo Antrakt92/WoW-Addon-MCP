@@ -190,8 +190,7 @@ async function fixture(t, { version = '12.1.5.70961', subject = '12.1.5 (70961)'
   return { directory, manifest, run };
 }
 
-test('a local branch name does not change exact-build archive bytes', async (t) => {
-  const { directory, manifest, run } = await fixture(t, { version: '10.2.7.56823' });
+async function commitFixtureDocumentation(directory) {
   const git = (...args) => execFileSync('git', ['-C', directory, ...args], { stdio: 'pipe' });
   const documentation = path.join(directory, 'Interface', 'AddOns', 'Blizzard_APIDocumentationGenerated');
   await mkdir(documentation, { recursive: true });
@@ -204,6 +203,12 @@ test('a local branch name does not change exact-build archive bytes', async (t) 
   git('add', '--', 'Interface');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
     '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Add API documentation fixture');
+  return git;
+}
+
+test('a local branch name does not change exact-build archive bytes', async (t) => {
+  const { directory, manifest, run } = await fixture(t, { version: '10.2.7.56823' });
+  const git = await commitFixtureDocumentation(directory);
   git('switch', '--quiet', '-c', 'local-maintenance');
   const named = run('--api-only');
   assert.equal(named.status, 0, named.stderr);
@@ -220,6 +225,34 @@ test('a local branch name does not change exact-build archive bytes', async (t) 
   assert.equal(after.output, before.output);
   assert.deepEqual(await readFile(after.output), originalArchive);
   assert.deepEqual(await readFile(manifest), originalManifest);
+});
+
+test('API-only rebuild refuses to retain a missing or invalid resource archive and permits full recovery', async (t) => {
+  const { directory, manifest, run } = await fixture(t, { version: '10.2.7.56823' });
+  await commitFixtureDocumentation(directory);
+  const full = run();
+  assert.equal(full.status, 0, full.stderr);
+  const first = JSON.parse(full.stdout);
+  const resource = path.resolve(path.dirname(manifest), first.resourceFile);
+  const resourceBytes = await readFile(resource);
+  const manifestBytes = await readFile(manifest);
+  const apiOnly = run('--api-only');
+  assert.equal(apiOnly.status, 0, apiOnly.stderr);
+  assert.equal(JSON.parse(apiOnly.stdout).resourceFile, first.resourceFile);
+
+  await unlink(resource);
+  const missing = run('--api-only');
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.match(missing.stderr, /Cannot retain .*resource archive.*Rebuild without --api-only/);
+  assert.deepEqual(await readFile(manifest), manifestBytes);
+  await writeFile(resource, 'not a gzip archive');
+  const corrupted = run('--api-only');
+  assert.equal(corrupted.status, 1, corrupted.stderr);
+  assert.match(corrupted.stderr, /Cannot retain .*resource archive.*Rebuild without --api-only/);
+  assert.deepEqual(await readFile(manifest), manifestBytes);
+  const recovered = run();
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.deepEqual(await readFile(path.resolve(path.dirname(manifest), JSON.parse(recovered.stdout).resourceFile)), resourceBytes);
 });
 
 test('pinned history reads matching cached commits without fetching its unavailable origin', async (t) => {
