@@ -46,7 +46,7 @@ export async function localClientBuilds(root, catalogs) {
     }
 
     const exact = catalog.listVersions().find((entry) => entry.clientVersion === version);
-    return {
+    const report = {
       ...result,
       installedVersion: version,
       installedVersionSource: '.build.info',
@@ -54,5 +54,14 @@ export async function localClientBuilds(root, catalogs) {
       status: exact ? 'exact_match' : 'build_not_cataloged',
       exactCatalogCommit: exact?.commit ?? null,
     };
+    const installedParts = version.split('.');
+    const catalogParts = latest.clientVersion.split('.');
+    if (!exact && catalogParts.length === 4
+      && installedParts.slice(0, 3).join('.') === catalogParts.slice(0, 3).join('.')
+      && Number(installedParts[3]) > Number(catalogParts[3])) {
+      report.catalogHint = 'The installed build is newer than the latest snapshot for this patch. '
+        + 'Update the catalog from a matching source before using build-specific lookups.';
+    }
+    return report;
   }));
 }

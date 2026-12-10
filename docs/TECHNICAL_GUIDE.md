@@ -225,8 +225,9 @@ containing `.build.info`, `_retail_` and `_forever_`. Call
 `get_local_client_builds` to compare the launcher's active Retail and Forever
 versions with the catalog. For an exact match, pass the returned
 `installedVersion` to build-specific lookups. If the build is missing, the
-report shows the latest catalog version and commit so you can decide whether
-to refresh the catalog from a matching source checkout. The report uses
+report shows the latest catalog version and commit. If the installed build
+is newer within the same patch, `catalogHint` explains that the catalog needs
+a matching snapshot. The report uses
 launcher metadata and an executable presence check. `exact_match` describes a
 catalog match to the launcher metadata. Clients can read the same rows from
 `structuredContent.clients`. Run the following with `WOW_INSTALL_ROOT` set

@@ -229,6 +229,7 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
         installedVersionSource: z.literal('.build.info').optional(),
         versionEvidence: z.literal('launcher_metadata').optional(),
         exactCatalogCommit: z.string().nullable().optional(),
+        catalogHint: z.string().optional(),
       })),
     },
   }, async () => {

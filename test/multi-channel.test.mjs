@@ -604,11 +604,25 @@ test('local build report keeps exact matches, stale snapshots and missing client
       ['retail', retailVersion, 'exact_match', retail.entry().commit],
       ['forever', foreverVersion, 'exact_match', forever.entry().commit],
     ]);
+    assert.ok(matched.every((row) => row.catalogHint === undefined));
     await writeMetadata([`wow|1|${retailVersion}`, 'wowf|1|1.60.1.1']);
     const [, stale] = await report();
     assert.equal(stale.status, 'build_not_cataloged');
     assert.equal(stale.latestCatalogVersion, foreverVersion);
     assert.equal(stale.exactCatalogCommit, null);
+    assert.equal(stale.catalogHint, undefined);
+    const [major, minor, patch, build] = retailVersion.split('.').map(Number);
+    const newerBuild = `${major}.${minor}.${patch}.${build + 1}`;
+    await writeMetadata([`wow|1|${newerBuild}`, `wowf|1|${foreverVersion}`]);
+    const [lagging] = await report();
+    assert.equal(lagging.status, 'build_not_cataloged');
+    assert.equal(lagging.latestCatalogVersion, retailVersion);
+    assert.equal(lagging.exactCatalogCommit, null);
+    assert.match(lagging.catalogHint, /newer than the latest snapshot for this patch/);
+    await writeMetadata([`wow|1|${major}.${minor}.${patch + 1}.${build + 1}`, `wowf|1|${foreverVersion}`]);
+    const [differentPatch] = await report();
+    assert.equal(differentPatch.status, 'build_not_cataloged');
+    assert.equal(differentPatch.catalogHint, undefined);
     await writeMetadata([`wow|1|${retailVersion}`, 'wowf|1|1.60.1.1', `wowf|1|${foreverVersion}`]);
     assert.equal((await report())[1].status, 'build_metadata_unavailable');
     await rm(path.join(root, '_forever_', 'Wow.exe'));
