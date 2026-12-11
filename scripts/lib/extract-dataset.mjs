@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { parseLuaDocumentationSource, parseLuaMixinsSource } from './lua-doc-parser.mjs';
 import { publicWidgetName, widgetParents } from './widget-names.mjs';
-import { extractFrameXmlResources, parseAttributes } from './framexml-resources.mjs';
+import { extractFrameXmlResources, frameXmlTags } from './framexml-resources.mjs';
 
 // Keep the existing archive order independent of the builder's host locale.
 const compareText = new Intl.Collator('en-US').compare;
@@ -98,25 +98,30 @@ async function extractIntrinsicWidgets(interfaceRoot, sourceRoot) {
 
   for (const file of xmlFiles) {
     const source = await readFile(file, 'utf8');
-    const elementPattern = /<([A-Za-z][\w]*)\b([^>]*\bintrinsic="true"[^>]*)>/g;
-    for (const match of source.matchAll(elementPattern)) {
-      const baseType = match[1];
-      const attributes = parseAttributes(match[2]);
-      if (!attributes.name) continue;
+    const stack = [];
+    for (const { tag, closing, attributes, selfClosing } of frameXmlTags(source)) {
+      if (closing) {
+        const index = stack.findLastIndex((element) => element.tag === tag);
+        if (index >= 0) stack.length = index;
+        continue;
+      }
 
-      const closingIndex = source.indexOf(`</${baseType}>`, match.index + match[0].length);
-      const body = source.slice(match.index + match[0].length, closingIndex === -1 ? match.index + match[0].length + 4000 : closingIndex);
-      const mixins = [...body.matchAll(/<Mixin\b([^>]*)\/?\s*>/g)]
-        .map((mixinMatch) => parseAttributes(mixinMatch[1]))
-        .filter((mixin) => mixin.key && (mixin.source !== 'secure' || mixin.targetPartition === 'public'));
-
-      widgets.push({
-        name: attributes.name,
-        baseType,
-        mixins,
-        sourceFile: toPosix(path.relative(sourceRoot, file)),
-      });
-      sourceDirectories.add(path.dirname(file));
+      let widget;
+      if (attributes.intrinsic === 'true' && attributes.name) {
+        widget = {
+          name: attributes.name,
+          baseType: tag,
+          mixins: [],
+          sourceFile: toPosix(path.relative(sourceRoot, file)),
+        };
+        widgets.push(widget);
+        sourceDirectories.add(path.dirname(file));
+      }
+      if (tag === 'Mixin' && stack.at(-1)?.tag === 'Mixins' && attributes.key
+        && (attributes.source !== 'secure' || attributes.targetPartition === 'public')) {
+        stack.at(-2)?.widget?.mixins.push(attributes);
+      }
+      if (!selfClosing) stack.push({ tag, widget });
     }
   }
 

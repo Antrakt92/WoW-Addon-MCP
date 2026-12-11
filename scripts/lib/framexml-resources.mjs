@@ -9,7 +9,7 @@ const words = (value = '') => value.toLowerCase().split(/[\s,]+/).filter(Boolean
 // Use the same fixed collation as the API archive.
 const compareText = new Intl.Collator('en-US').compare;
 
-export function parseAttributes(source) {
+function parseAttributes(source) {
   return Object.fromEntries([...source.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
     .map((match) => [match[1], match[2] ?? match[3]]));
 }
@@ -23,37 +23,50 @@ function allowed(attributes, channel = 'retail') {
     && (!lower.allowload || words(lower.allowload).some((word) => word === 'game' || word === 'both'));
 }
 
-export function parseResourceXml(source, { channel = 'retail' } = {}) {
+export function* frameXmlTags(source) {
   const cleaned = source.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (text) => text.replace(/[^\n]/g, ' '));
+  const tags = /<(\/?)([A-Za-z][\w:.-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+  let line = 1;
+  let offset = 0;
+  for (const match of cleaned.matchAll(tags)) {
+    line += cleaned.slice(offset, match.index).split('\n').length - 1;
+    offset = match.index;
+    const closing = Boolean(match[1]);
+    yield {
+      tag: match[2], closing, line,
+      attributes: closing ? {} : parseAttributes(match[3]),
+      selfClosing: /\/\s*$/.test(match[3]),
+    };
+  }
+}
+
+export function parseResourceXml(source, { channel = 'retail' } = {}) {
   const entries = [];
   const includes = [];
   const stack = [];
-  const tags = /<(\/?)([A-Za-z][\w:.-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
-  for (const match of cleaned.matchAll(tags)) {
-    if (match[1]) {
+  for (const { tag, closing, attributes, selfClosing, line } of frameXmlTags(source)) {
+    if (closing) {
       const open = stack.pop();
-      if (!open || open.tag !== match[2]) throw new Error('Unbalanced XML tag ' + match[2]);
+      if (!open || open.tag !== tag) throw new Error('Unbalanced XML tag ' + tag);
       continue;
     }
-    const attributes = parseAttributes(match[3]);
     const parent = stack.at(-1);
     const enabled = (parent?.enabled ?? true) && allowed(attributes, channel);
     const inTemplate = (parent?.inTemplate ?? false) || attributes.virtual === 'true';
-    const line = cleaned.slice(0, match.index).split('\n').length;
     if (enabled) {
-      if (['Include', 'Script'].includes(match[2]) && attributes.file) includes.push(attributes.file);
+      if (['Include', 'Script'].includes(tag) && attributes.file) includes.push(attributes.file);
       if (attributes.atlas) entries.push({
         name: attributes.atlas, kind: 'atlas', sourceKind: 'framexml-reference',
-        sourceLine: line, metadata: { elementType: match[2] },
+        sourceLine: line, metadata: { elementType: tag },
       });
-      if (attributes.name && !['Script', 'Include'].includes(match[2])) {
+      if (attributes.name && !['Script', 'Include'].includes(tag)) {
         entries.push({
           name: attributes.name,
           kind: attributes.virtual === 'true' ? 'template' : 'frame',
           sourceKind: 'framexml-declaration',
           sourceLine: line,
           metadata: {
-            elementType: match[2], ...attributes,
+            elementType: tag, ...attributes,
             inheritedTemplates: (attributes.inherits ?? '').split(/\s*,\s*/).filter(Boolean),
             mixins: (attributes.mixin ?? '').split(/\s*,\s*/).filter(Boolean),
             namePattern: attributes.name.includes('$parent'),
@@ -62,7 +75,7 @@ export function parseResourceXml(source, { channel = 'retail' } = {}) {
         });
       }
     }
-    if (!/\/\s*$/.test(match[3])) stack.push({ tag: match[2], enabled, inTemplate });
+    if (!selfClosing) stack.push({ tag, enabled, inTemplate });
   }
   if (stack.length) throw new Error('Unclosed XML tag ' + stack.at(-1).tag);
   return { entries, includes };

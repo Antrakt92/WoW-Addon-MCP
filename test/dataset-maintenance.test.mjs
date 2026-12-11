@@ -102,6 +102,40 @@ test('API and resource extraction keep the catalog order under a different host 
   assert.deepEqual(extracted, { api: ['ÖItem', 'ZItem'], resources: ['ÖItem', 'ZItem'] });
 });
 
+test('intrinsic extraction ignores inert XML and keeps mixin methods with their own frame', async (t) => {
+  const source = await tempDirectory(t);
+  const addons = path.join(source, 'Interface', 'AddOns');
+  const generated = path.join(addons, 'Blizzard_APIDocumentationGenerated');
+  const addon = path.join(addons, 'Fixture');
+  await mkdir(generated, { recursive: true });
+  await mkdir(addon);
+  await writeFile(path.join(generated, 'Fixture.lua'), 'local Fixture = { Name = "Fixture", Functions = {} }');
+  await writeFile(path.join(addon, 'Fixture.lua'), [
+    'function CommentedMixin:Commented() end',
+    'function ChildMixin:Child() end',
+    'function ActiveMixin:Live() end',
+    'function PrivateMixin:Private() end',
+  ].join('\n'));
+  await writeFile(path.join(addon, 'Fixture.xml'), [
+    '<Ui>',
+    '<!-- <Frame name="RemovedIntrinsic" intrinsic="true"><Mixins><Mixin key="CommentedMixin"/></Mixins></Frame> -->',
+    '<![CDATA[<Frame name="InertIntrinsic" intrinsic="true"/>]]>',
+    '<Frame name="EmptyIntrinsic" intrinsic="true"/>',
+    "<Frame name='ActiveIntrinsic' tooltip='1 > 0' intrinsic='true'>",
+    '<Frames><Frame name="ChildIntrinsic" intrinsic="true"><Mixins><Mixin key="ChildMixin"/></Mixins></Frame></Frames>',
+    '<Mixins><Mixin key="ActiveMixin" source="secure" targetPartition="public"/><Mixin key="PrivateMixin" source="secure"/></Mixins>',
+    '</Frame>',
+    '</Ui>',
+  ].join('\n'));
+
+  const snapshot = await extractDataset(source, {}, { includeResources: false });
+  assert.deepEqual(snapshot.widgets.map((widget) => [widget.name, widget.methods.map((method) => method.name)]), [
+    ['ActiveIntrinsic', ['Live']],
+    ['ChildIntrinsic', ['Child']],
+    ['EmptyIntrinsic', []],
+  ]);
+});
+
 test('intrinsic mixins use portable path precedence across directory enumeration orders', async (t) => {
   const source = await tempDirectory(t);
   const addons = path.join(source, 'Interface', 'AddOns');
