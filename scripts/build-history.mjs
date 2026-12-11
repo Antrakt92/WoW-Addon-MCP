@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { compareVersions } from './lib/dataset-manifest.mjs';
-import { channelProfile, matchesChannel } from '../src/channels.mjs';
+import { channelProfile, channelSourceRoot, matchesChannel } from '../src/channels.mjs';
 import { loadCatalog } from '../src/data-store.mjs';
 
 const repository = 'https://github.com/Gethe/wow-ui-source';
@@ -123,7 +123,7 @@ async function main() {
   });
   const { channel } = options;
   const { branch } = channelProfile(channel);
-  const sourceRoot = path.resolve('.cache', channel === 'retail' ? 'wow-ui-source' : 'wow-ui-forever');
+  const sourceRoot = channelSourceRoot(channel);
   const worktreePrefix = path.resolve('.cache', channel === 'retail' ? 'wow-ui-history' : 'wow-ui-forever-history');
   const from = versionOption(options.from, 'from', channel === 'retail' ? '10.0.0' : '1.60.0');
   const to = versionOption(options.to, 'to', '999.999.999');

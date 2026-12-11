@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readFile, realpath, stat, unlink } from 'node:fs/pr
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { channelManifest, channelProfile, matchesChannel } from '../src/channels.mjs';
+import { channelManifest, channelProfile, channelSourceRoot, matchesChannel } from '../src/channels.mjs';
 import { DatasetCatalog } from '../src/data-store.mjs';
 
 import { extractDataset } from './lib/extract-dataset.mjs';
@@ -228,8 +228,7 @@ async function main() {
     },
   });
   const channel = options.channel;
-  const sourceRoot = await realpath(optionPath(options.source, 'source',
-    path.resolve('.cache', channel === 'retail' ? 'wow-ui-source' : 'wow-ui-forever')));
+  const sourceRoot = await realpath(optionPath(options.source, 'source') ?? channelSourceRoot(channel));
   const manifestPath = await destinationPath(optionPath(options.manifest, 'manifest', fileURLToPath(channelManifest(channel))));
   await validateOutputPaths(sourceRoot, manifestPath);
   await mkdir(path.dirname(manifestPath), { recursive: true });

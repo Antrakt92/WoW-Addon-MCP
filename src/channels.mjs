@@ -1,6 +1,14 @@
+import path from 'node:path';
+
 const channels = {
-  retail: { label: 'Retail', branch: 'live', family: 'Mainline', game: 'Standard', manifest: '../data/manifest.json' },
-  forever: { label: 'Forever beta', branch: 'forever', family: 'Mainline', game: 'Camelot', manifest: '../data/forever/manifest.json' },
+  retail: {
+    label: 'Retail', branch: 'live', family: 'Mainline', game: 'Standard',
+    manifest: '../data/manifest.json', sourceCacheDirectory: '.cache/wow-ui-source',
+  },
+  forever: {
+    label: 'Forever beta', branch: 'forever', family: 'Mainline', game: 'Camelot',
+    manifest: '../data/forever/manifest.json', sourceCacheDirectory: '.cache/wow-ui-forever',
+  },
 };
 
 export const CHANNELS = Object.keys(channels);
@@ -13,6 +21,10 @@ export function channelProfile(channel = 'retail') {
 
 export function channelManifest(channel = 'retail') {
   return new URL(channelProfile(channel).manifest, import.meta.url);
+}
+
+export function channelSourceRoot(channel = 'retail') {
+  return path.resolve(channelProfile(channel).sourceCacheDirectory);
 }
 
 export function matchesChannel(version, channel) {

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { channelProfile, matchesChannel } from '../src/channels.mjs';
+import { channelProfile, channelSourceRoot, matchesChannel } from '../src/channels.mjs';
 import { loadCatalog } from '../src/data-store.mjs';
 import { localClientBuilds } from '../src/local-client-builds.mjs';
 
@@ -73,7 +73,7 @@ async function main() {
     }
     version = installed.installedVersion;
   }
-  const sourceRoot = path.resolve('.cache', channel === 'retail' ? 'wow-ui-source' : 'wow-ui-forever');
+  const sourceRoot = channelSourceRoot(channel);
   const sourceCommit = refreshSourceCheckout(sourceRoot, branch);
   run(process.execPath, ['scripts/build-dataset.mjs', '--source', sourceRoot, '--source-commit', sourceCommit, '--channel', channel,
     ...(version === undefined ? [] : ['--client-version', version]),
