@@ -146,6 +146,8 @@ test('refuses to serve archives with inconsistent build provenance or incomplete
     { ...resource, resources: { ...resource.resources, entries: [] } },
     { ...resource, resources: { ...resource.resources,
       entries: [{ ...resource.resources.entries[0], sourceLine: 0 }, ...resource.resources.entries.slice(1)] } },
+    { ...resource, resources: { ...resource.resources,
+      entries: [{ ...resource.resources.entries[0], sourceFile: '../outside.lua' }, ...resource.resources.entries.slice(1)] } },
   ]) {
     await writeArchive(resourceFile, invalid);
     await assert.rejects(catalog().lookupResources('CreateFrame'), /Resource snapshot does not match|Invalid resource snapshot|Resource snapshot counts do not match/);
@@ -202,19 +204,23 @@ test('invalid API entry shapes and duplicate identities do not poison a repaired
   }, path.join(directory, 'manifest.json'));
 
   const [first, ...others] = api.functions;
-  for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { documentation: ['Valid line', 42] }, { namespace: 1 }]) {
+  for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { documentation: ['Valid line', 42] },
+    { namespace: 1 }, { sourceFile: undefined }, { sourceFile: ' ' }, { sourceFile: '/absolute.lua' },
+    { sourceFile: 'Interface/../source.lua' }, { sourceFile: 'Interface/Source.lua#L1' }, { sourceFile: 'C:/absolute.lua' }]) {
     await writeFile(archive, gzipSync(JSON.stringify({ ...api, functions: [{ ...first, ...invalid }, ...others] })));
     await assert.rejects(catalog.store(), /Invalid API snapshot callable entry/);
     assert.equal(catalog.cache.size, 0);
   }
   const widget = api.widgets.find(({ methods }) => methods.length);
   const [method, ...methods] = widget.methods;
-  const invalidWidget = { ...widget, methods: [{ ...method, arguments: [null] }, ...methods] };
-  await writeFile(archive, gzipSync(JSON.stringify({
-    ...api, widgets: api.widgets.map((entry) => entry === widget ? invalidWidget : entry),
-  })));
-  await assert.rejects(catalog.store(), /Invalid API snapshot widget entry/);
-  assert.equal(catalog.cache.size, 0);
+  for (const invalid of [{ arguments: [null] }, { sourceFile: undefined }]) {
+    const invalidWidget = { ...widget, methods: [{ ...method, ...invalid }, ...methods] };
+    await writeFile(archive, gzipSync(JSON.stringify({
+      ...api, widgets: api.widgets.map((entry) => entry === widget ? invalidWidget : entry),
+    })));
+    await assert.rejects(catalog.store(), /Invalid API snapshot widget entry/);
+    assert.equal(catalog.cache.size, 0);
+  }
 
   const duplicateMethods = { ...widget, methods: [...widget.methods, { ...method, documentation: ['Conflicting method'] }] };
   await writeFile(archive, gzipSync(JSON.stringify({
@@ -327,6 +333,7 @@ test('preserves API lookups and retries repaired resources in combined snapshots
     source: { patch: version, version: clientVersion, build, commit },
     functions: [{
       kind: 'function', name: 'CreateFrame', fullName: 'CreateFrame', arguments: [], returns: [], metadata: {},
+      sourceFile: 'Example.lua',
     }],
     events: [], enumerations: [], structures: [], systems: [], widgets: [],
   };

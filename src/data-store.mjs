@@ -267,8 +267,16 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isSourcePath(value) {
+  // Generated source links append a repository-relative path to an exact commit.
+  return typeof value === 'string' && value === value.trim()
+    && !/[\\?#%\u0000-\u001f\u007f]/.test(value)
+    && !/^[a-z][a-z\d+.-]*:/i.test(value)
+    && value.split('/').every((component) => component !== '' && component !== '.' && component !== '..');
+}
+
 function isSearchableEntry(entry) {
-  return isRecord(entry) && typeof entry.name === 'string'
+  return isRecord(entry) && typeof entry.name === 'string' && isSourcePath(entry.sourceFile)
     && (entry.documentation == null || (Array.isArray(entry.documentation)
       && entry.documentation.every((line) => typeof line === 'string')))
     && (entry.namespace == null || typeof entry.namespace === 'string');
@@ -332,7 +340,7 @@ function validateResourceIndex(resources, entry) {
     const category = names.get(resource?.kind);
     if (!category || typeof resource.name !== 'string' || !resource.name.trim()
       || typeof resource.sourceKind !== 'string' || !resource.sourceKind.trim()
-      || typeof resource.sourceFile !== 'string' || !resource.sourceFile.trim()
+      || !isSourcePath(resource.sourceFile)
       || !Number.isSafeInteger(resource.sourceLine) || resource.sourceLine < 1) {
       throw new Error('Invalid resource snapshot source record');
     }
