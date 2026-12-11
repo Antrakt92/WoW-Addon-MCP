@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.4 — 2026-12-11
+
+### Catalog updates
+
+- Update the exact Retail API and FrameXML snapshots to `12.1.7.71401`, with reviewed coordinate evidence. The exact Forever snapshot is `1.60.1.71346`.
+
+### Fixed
+
+- `get_local_client_builds` explains when the installed build is newer than the latest snapshot for the same patch. It still reports `build_not_cataloged` until the catalog contains the exact build.
+- Reject invalid source paths in API and FrameXML resource snapshots before returning source links. API lookups remain available when only the resource index is damaged.
+- Attach intrinsic widget mixins to the correct XML element when a definition contains nested frames, comments, or self-closing tags.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection.
+
 ## 0.9.3 — 2026-12-09
 
 ### Catalog updates
