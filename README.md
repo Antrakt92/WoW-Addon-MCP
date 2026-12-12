@@ -4,16 +4,26 @@ Give your coding agent World of Warcraft AddOn API documentation for **Retail an
 
 ## Use this fork in Codex
 
-Install Node.js 20 or newer and run `npm ci` in this checkout. Register the
-checkout entry point with the absolute paths on your machine.
+Use Node.js 20 or newer. Choose one installation for this fork.
+
+- **Packaged server.** Download the archive, lockfile and checksums from the
+  [same GitHub release](https://github.com/Antrakt92/WoW-Addon-MCP/releases).
+  Follow the [verification and install steps](docs/PUBLISHING.md#antrakt92-fork-releases).
+- **Source checkout.** Run `npm ci --ignore-scripts` from the repository root.
+  Both catalogs are included. No dataset refresh is needed.
+
+Register the entry point with the absolute paths on your machine. Replace the
+example paths below. Omit `--env` and its value if you do not need local build detection.
 
 ```powershell
 codex mcp add --env 'WOW_INSTALL_ROOT=D:/Games/World of Warcraft' wow-addon-api -- node 'D:/Source/WoW-Addon-MCP/src/cli.mjs'
 ```
 
-Open a new Codex session and call `get_local_client_builds`. Use the reported
-`installedVersion` for each channel with an `exact_match` status. The report
-reads Battle.net launcher metadata. For a missing build, see the
+Open a new Codex session. If you set `WOW_INSTALL_ROOT`, first call
+`get_local_client_builds`. Use the reported `installedVersion` for each
+channel with an `exact_match` status. The report reads Battle.net launcher
+metadata. Without a local game path, use `list_versions` to select a bundled
+build for each channel. For a missing build, see the
 [dataset refresh instructions](docs/TECHNICAL_GUIDE.md#local-development).
 
 The server loads its catalog manifests at startup. Compare the **Catalog
@@ -28,6 +38,10 @@ maintains the npm package and its release workflow. See [LICENSE](LICENSE)
 and [third-party notices](THIRD_PARTY_NOTICES.md) for the code and data terms.
 
 ## Connect to the upstream npm package
+
+The following commands select Koodattu’s npm distribution. Skip this section
+if you already registered the fork. Registering both under `wow-addon-api`
+can change which executable your client starts.
 
 Install [Node.js 20 or newer](https://nodejs.org/), then follow the instructions for your agent. No API key or repository clone is needed.
 
@@ -119,7 +133,9 @@ This MCP server gives coding agents searchable, versioned documentation from Bli
 
 Documentation is bundled with each package release and queried locally. “Latest” means the newest bundled snapshot, not a live game query. The server helps check documented APIs; addons still need testing in the game.
 
-- [Technical guide](https://github.com/Koodattu/wow-addon-api-mcp/blob/main/docs/TECHNICAL_GUIDE.md): tool reference, version selection, runtime snapshots, and data updates.
-- [Contributing](https://github.com/Koodattu/wow-addon-api-mcp/blob/main/CONTRIBUTING.md) · [Releases](https://github.com/Koodattu/wow-addon-api-mcp/releases) · [Report an issue](https://github.com/Koodattu/wow-addon-api-mcp/issues)
+- [Technical guide](docs/TECHNICAL_GUIDE.md): tool reference, version selection, runtime snapshots, and data updates.
+- [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/Antrakt92/WoW-Addon-MCP/releases) · [Report an issue](https://github.com/Antrakt92/WoW-Addon-MCP/issues)
 
-Code is Apache-2.0; upstream and curated documentation have separate terms in [Third-party notices](THIRD_PARTY_NOTICES.md). Not affiliated with or endorsed by Blizzard Entertainment.
+For sensitive reports follow the [security policy](SECURITY.md).
+
+Code is Apache-2.0. Upstream and curated documentation have separate terms in [Third-party notices](THIRD_PARTY_NOTICES.md). Not affiliated with or endorsed by Blizzard Entertainment.

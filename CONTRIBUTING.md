@@ -2,24 +2,37 @@
 
 ## Development setup
 
-Use Node.js 20 or newer:
+Use Node.js 20 or newer. From a source checkout, install the locked dependencies
+and verify the catalogs already in Git.
 
 ```shell
-npm ci
-npm run data:update
-npm test
-npm run pack:check
+npm ci --ignore-scripts
+npm run check
 ```
+
+`npm run check` runs the tests and a packaging dry run. For read-only inspection
+of an installed server use `node src/cli.mjs --dataset-info` and
+`node src/cli.mjs --list-versions` from its installation directory.
 
 Generated snapshots and `data/manifest.json` are committed intentionally. Do not hand-edit them; change the extractor or its inputs and rebuild.
 
 ## Dataset changes
 
-`npm run data:update` refreshes only the current retail patch from Gethe's `live` branch. When Blizzard starts a new patch family, the build adds a new `data/retail/<patch>.json.gz` entry and makes it the manifest default. A later build in that patch replaces the same canonical snapshot.
+Refresh only when you intend to change the catalog. `npm run data:update`
+updates a source checkout and rebuilds tracked files. The default is Retail
+from Gethe's `live` branch. Forever uses `--channel forever` and the `forever`
+branch. Follow the [build selection steps](docs/TECHNICAL_GUIDE.md#local-development)
+to match an installed build or a specific full client version. The
+`--allow-partial-resources` flag for Forever records the reviewed
+EquipmentFlyout ambiguity. Review any new gaps before accepting them.
 
-`npm run data:update -- --channel forever --allow-partial-resources` refreshes Forever beta from Gethe's `forever` branch into the separate `data/forever/` manifest and archives. The explicit partial-resource flag records the known EquipmentFlyout include ambiguity; tests reject unreviewed additional gaps. Never insert Forever versions into the Retail manifest. See [Forever support](docs/FOREVER.md) for the supported client family and remaining in-client checks.
+Keep `data/manifest.json` and `data/forever/manifest.json` separate. Each
+manifest selects one canonical build per patch. Resolve `file` and
+`resourceFile` relative to that manifest, including content hashes in paths.
+Review diffs and new untracked archives. See [Forever support](docs/FOREVER.md)
+for coverage and remaining in-client checks.
 
-`npm run data:history` rebuilds API snapshots from upstream Git history. Use `--from` and `--to` with patch versions or full client builds to limit the range, and `--pinned` to retain manifest commits instead of selecting newer patch commits. Full-build bounds filter the chosen snapshot for each patch. For a superseded build, run `data:build` with that exact source checkout and a separate `--manifest`. The command requires the Gethe repository at `.cache/wow-ui-source` and temporarily checks out historical commits under `.cache/`.
+`npm run data:history` rebuilds API snapshots from upstream Git history. Use `--from` and `--to` with patch versions or full client builds to limit the range, and `--pinned` to retain manifest commits instead of selecting newer patch commits. Full-build bounds filter the chosen snapshot for each patch. For a superseded build, run `data:build` with that exact source checkout and a separate `--manifest`. The command requires a Gethe checkout at `.cache/wow-ui-source` and temporarily checks out historical commits under `.cache/`. If the cache is missing, follow the channel-specific clone command in the error. A history build writes catalog files even with `--pinned`.
 
 History builds accept `--channel forever`, using `.cache/wow-ui-forever` and the Forever manifest. History and latest selection remain local to each channel.
 
