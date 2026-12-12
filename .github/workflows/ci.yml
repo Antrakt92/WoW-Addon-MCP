@@ -18,11 +18,13 @@ jobs:
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: npm test
       - name: Resolve pinned Blizzard source
         if: matrix.node == 24
@@ -31,6 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.node == 24
         with:
+          persist-credentials: false
           repository: Gethe/wow-ui-source
           ref: ${{ steps.source.outputs.commit }}
           path: .cache/wow-ui-source
@@ -56,17 +59,21 @@ jobs:
           }
           NODE
           git diff --exit-code -- data/manifest.json data/retail data/resources
+          test -z "$(git ls-files --others --exclude-standard -- data/retail data/resources)"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.node == 24
         with:
+          persist-credentials: false
           repository: Gethe/wow-ui-source
           ref: ${{ steps.source.outputs.old_commit }}
           path: .cache/wow-ui-oldest
       - name: Verify oldest API and partial resource rebuilds
         if: matrix.node == 24
+        env:
+          OLDEST_VERSION: ${{ steps.source.outputs.old_version }}
         run: |
-          node scripts/build-dataset.mjs --source .cache/wow-ui-oldest --client-version '${{ steps.source.outputs.old_version }}' --api-only --manifest .cache/api-check/manifest.json --output .cache/api-check/snapshot.json.gz
-          node scripts/build-dataset.mjs --source .cache/wow-ui-oldest --client-version '${{ steps.source.outputs.old_version }}' --allow-partial-resources --manifest .cache/resource-check/manifest.json --output .cache/resource-check/snapshot.json.gz
+          node scripts/build-dataset.mjs --source .cache/wow-ui-oldest --client-version "$OLDEST_VERSION" --api-only --manifest .cache/api-check/manifest.json --output .cache/api-check/snapshot.json.gz
+          node scripts/build-dataset.mjs --source .cache/wow-ui-oldest --client-version "$OLDEST_VERSION" --allow-partial-resources --manifest .cache/resource-check/manifest.json --output .cache/resource-check/snapshot.json.gz
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
@@ -82,6 +89,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.node == 24
         with:
+          persist-credentials: false
           repository: Gethe/wow-ui-source
           ref: ${{ steps.forever.outputs.commit }}
           path: .cache/wow-ui-forever
@@ -90,5 +98,6 @@ jobs:
         run: |
           npm run data:build -- --channel forever --allow-partial-resources
           git diff --exit-code -- data/forever
+          test -z "$(git ls-files --others --exclude-standard -- data/forever)"
       - if: matrix.node == 24
         run: npm run pack:check
