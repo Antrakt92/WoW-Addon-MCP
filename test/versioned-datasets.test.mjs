@@ -205,7 +205,7 @@ test('invalid API entry shapes and duplicate identities do not poison a repaired
 
   const [first, ...others] = api.functions;
   for (const invalid of [{ arguments: null }, { returns: [null] }, { documentation: {} }, { documentation: ['Valid line', 42] },
-    { namespace: 1 }, { sourceFile: undefined }, { sourceFile: ' ' }, { sourceFile: '/absolute.lua' },
+    { namespace: 1 }, { fullName: ' ' }, { sourceFile: undefined }, { sourceFile: ' ' }, { sourceFile: '/absolute.lua' },
     { sourceFile: 'Interface/../source.lua' }, { sourceFile: 'Interface/Source.lua#L1' }, { sourceFile: 'C:/absolute.lua' }]) {
     await writeFile(archive, gzipSync(JSON.stringify({ ...api, functions: [{ ...first, ...invalid }, ...others] })));
     await assert.rejects(catalog.store(), /Invalid API snapshot callable entry/);
@@ -231,6 +231,11 @@ test('invalid API entry shapes and duplicate identities do not poison a repaired
 
   for (const [category, invalid] of [
     ['events', { literalName: 1 }],
+    ['events', { literalName: '' }],
+    ['structures', { name: ' ' }],
+    ['structures', { fullName: 42 }],
+    ['structures', { inherits: 'Frame' }],
+    ['structures', { methods: [null] }],
     ['structures', { namespace: 1 }],
     ['enumerations', { documentation: {} }],
     ['systems', { name: null }],

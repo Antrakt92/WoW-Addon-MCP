@@ -275,8 +275,16 @@ function isSourcePath(value) {
     && value.split('/').every((component) => component !== '' && component !== '.' && component !== '..');
 }
 
-function isSearchableEntry(entry) {
-  return isRecord(entry) && typeof entry.name === 'string' && isSourcePath(entry.sourceFile)
+function isName(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isSearchableEntry(entry, widget = false) {
+  return isRecord(entry) && isName(entry.name) && isSourcePath(entry.sourceFile)
+    && (entry.fullName == null || isName(entry.fullName))
+    && (entry.literalName == null || isName(entry.literalName))
+    && (entry.inherits == null || (Array.isArray(entry.inherits) && entry.inherits.every(isName)))
+    && (widget || entry.methods == null)
     && (entry.documentation == null || (Array.isArray(entry.documentation)
       && entry.documentation.every((line) => typeof line === 'string')))
     && (entry.namespace == null || typeof entry.namespace === 'string');
@@ -284,7 +292,7 @@ function isSearchableEntry(entry) {
 
 function isCallableEntry(api) {
   return isSearchableEntry(api) && (api.kind === 'function' || api.kind === 'method')
-    && typeof api.fullName === 'string' && isRecord(api.metadata)
+    && api.fullName != null && isRecord(api.metadata)
     && Array.isArray(api.arguments) && api.arguments.every(isRecord)
     && Array.isArray(api.returns) && api.returns.every(isRecord);
 }
@@ -309,15 +317,14 @@ function validateApiSnapshot({ dataset, categories }, entry) {
     else actual.methods += 1;
   }
   for (const widget of dataset.widgets) {
-    if (!isSearchableEntry(widget) || (widget.inherits != null
-      && (!Array.isArray(widget.inherits) || widget.inherits.some((parent) => typeof parent !== 'string')))
+    if (!isSearchableEntry(widget, true)
       || !Array.isArray(widget.methods) || widget.methods.some((method) => !isCallableEntry(method) || method.kind !== 'method')) {
       throw new Error('Invalid API snapshot widget entry');
     }
     requireUniqueIdentities(widget.methods, 'widget method', (method) => `${widget.name}:${method.name}`);
   }
   if ([dataset.systems, dataset.enumerations, dataset.structures].some((entries) => entries.some((api) => !isSearchableEntry(api)))
-    || dataset.events.some((event) => !isSearchableEntry(event) || typeof event.literalName !== 'string')) {
+    || dataset.events.some((event) => !isSearchableEntry(event) || event.literalName == null)) {
     throw new Error('Invalid API snapshot entry');
   }
   for (const [kind, entries] of Object.entries(categories)) {
