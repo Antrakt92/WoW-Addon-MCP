@@ -4,6 +4,7 @@ const reviewedBuilds = [
   { channel: 'retail', clientVersion: '12.1.7.71319', commit: '440c243e015489ff216f2f57a92530ee10643c2d' },
   { channel: 'retail', clientVersion: '12.1.7.71368', commit: 'c6528f674dcc25b5fa914bc957059c89ee4e99de' },
   { channel: 'retail', clientVersion: '12.1.7.71401', commit: '80b603e11a77e36327fa890584004bc3eb3a6f6c' },
+  { channel: 'retail', clientVersion: '12.1.7.71423', commit: 'ff5f9e75ada8a1114ee161bf83b6ae7dcf80dd32' },
   { channel: 'forever', clientVersion: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
   { channel: 'forever', clientVersion: '1.60.1.71309', commit: 'e52e9b10ac9a55e7e3a7956f407da0872bf8a922' },
   { channel: 'forever', clientVersion: '1.60.1.71346', commit: '733304ddcbc8d5253be566457fd2e95f59985d76' },
