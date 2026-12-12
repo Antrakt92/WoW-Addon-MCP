@@ -326,13 +326,13 @@ test('build reports the original error when lock cleanup also fails', async (t) 
     "import fs from 'node:fs/promises';",
     "import { syncBuiltinESMExports } from 'node:module';",
     'const unlink = fs.unlink;',
-    `fs.unlink = async (target) => { if (target === ${JSON.stringify(lock)}) throw new Error('injected lock cleanup failure'); return unlink(target); };`,
+    "fs.unlink = async (target) => { if (target === process.env.TEST_BUILD_LOCK) throw new Error('injected lock cleanup failure'); return unlink(target); };",
     'syncBuiltinESMExports();',
   ].join('\n');
   const result = spawnSync(process.execPath, [
     '--import', 'data:text/javascript,' + encodeURIComponent(hook), builder,
     '--source', directory, '--manifest', manifest, '--client-version', '12.1.5.70962',
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', env: { ...process.env, TEST_BUILD_LOCK: lock } });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Requested client version 12\.1\.5\.70962 does not match the source revision/);
   assert.match(result.stderr, /could not release dataset build lock.*injected lock cleanup failure/i);

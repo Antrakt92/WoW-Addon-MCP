@@ -122,7 +122,7 @@ async function main() {
     },
   });
   const { channel } = options;
-  const { branch } = channelProfile(channel);
+  const { branch, sourceCacheDirectory } = channelProfile(channel);
   const sourceRoot = channelSourceRoot(channel);
   const worktreePrefix = path.resolve('.cache', channel === 'retail' ? 'wow-ui-history' : 'wow-ui-forever-history');
   const from = versionOption(options.from, 'from', channel === 'retail' ? '10.0.0' : '1.60.0');
@@ -132,7 +132,10 @@ async function main() {
   if ((from === fromPatch || to === toPatch ? compareVersions(fromPatch, toPatch) : compareVersions(from, to)) > 0) {
     throw new Error('--from must not be later than --to');
   }
-  if (!existsSync(path.join(sourceRoot, '.git'))) throw new Error('Run npm run data:update before building history');
+  if (!existsSync(path.join(sourceRoot, '.git'))) {
+    throw new Error(`Expected a ${channel} source checkout at ${sourceCacheDirectory}. If the path is missing, run\n`
+      + `git clone --filter=blob:none --single-branch --branch ${branch} ${repository}.git ${sourceCacheDirectory}`);
+  }
   const origin = git(sourceRoot, 'remote', 'get-url', 'origin').replace(/\/?$/, '').replace(/\.git$/, '');
   if (origin !== repository) throw new Error(`Unexpected source origin: ${origin}`);
 

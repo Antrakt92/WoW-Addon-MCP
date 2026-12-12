@@ -6,7 +6,7 @@ Audited September 18, 2026, against Gethe's mirror of Blizzard source for Foreve
 
 By default one server exposes both the Retail manifest and `data/forever/manifest.json`. Single-build tools require `channel` and `version`. Each channel has its own latest version, history, API archives, and resource archives. Unsupported channels and versions fail explicitly. A build cannot insert a Forever snapshot into a Retail manifest or vice versa. Archive formats remain unchanged.
 
-Use one MCP server for both games. Every build-specific result identifies its channel, patch, full client version, build, and source commit. Comparisons require explicit source and target channel/version pairs and may cross channels; their added/removed labels describe catalog presence, not chronological game changes. History stays within one explicit channel. `--channel retail` or `--channel forever` restricts the server to one game as a compatibility mode, allowing existing calls to omit channel/version and use that game's latest snapshot.
+Use one MCP server for both games. Every build-specific result identifies its channel, patch, full client version, build, and source commit. Comparisons require explicit source and target channel/version pairs and may cross channels; their added/removed labels describe catalog presence, not chronological game changes. History stays within one explicit channel. `--channel retail` or `--channel forever` restricts the server to one game as a compatibility mode, allowing single-build tools to default to that channel and its latest snapshot. Batch targets still require `version`. Comparisons still require `from_version`.
 
 ## Source extraction
 
@@ -24,6 +24,6 @@ Collector tests use mocked game APIs. Loading the addon, its export window, actu
 
 ## Maintenance
 
-Refresh with `npm run data:update -- --channel forever --allow-partial-resources`. The scheduled workflow refreshes Retail from `live` and Forever from `forever` in separate caches. CI rebuilds both pinned datasets and checks for archive drift. Historical builds also accept `--channel forever` and filter out other version families from upstream history.
+Refresh with `npm run data:update -- --channel forever --allow-partial-resources`. The scheduled refresh runs only in the upstream repository. This fork updates the two catalogs explicitly, using separate caches for Retail (`live`) and Forever (`forever`). CI rebuilds both pinned datasets and checks for archive drift. Historical builds also accept `--channel forever` and filter out other version families from upstream history.
 
 For a new beta version family, review client identification, interface metadata, family/game selection, restrictions, and source coverage before extending support. Do not infer compatibility from the version number alone.

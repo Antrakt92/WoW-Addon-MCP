@@ -8,56 +8,27 @@ The archive contains retail patch snapshots from `10.0.0` onward, including Bliz
 
 One server exposes both Retail and Forever beta catalogs. Every single-build query requires `channel` (`retail` or `forever`) and `version`. `latest` means the latest bundled snapshot in the explicitly selected channel; it does not query a live service. Forever coverage begins with `1.60.1`.
 
-```shell
-npx -y wow-addon-api-mcp@latest
-npx -y wow-addon-api-mcp@latest --dataset-info
-npx -y wow-addon-api-mcp@latest --list-versions
-```
+## Install and inspect this fork
 
-Configure a single MCP server when developing for both games. Queries cannot fall back to another channel, and comparisons explicitly select both sides. Forever source documentation does not establish runtime availability for every API shared with Retail.
-
-Upgrading from 0.4: the default server now requires per-call selectors. For compatibility with existing calls that omit them, start with `--channel retail` or `--channel forever`. This restricts the server to that game and preserves the default latest version; requests for the other game fail explicitly.
-
-## Install
-
-Node.js 20 or newer is required. The easiest Codex setup is:
+Use the [checkout or release instructions](../README.md#use-this-fork-in-codex).
+The commands below use the fork's installed directory or a prepared checkout.
+Choose one inventory command at a time. None of these commands starts a server.
 
 ```shell
-codex mcp add wow-addon-api -- npx -y wow-addon-api-mcp@latest
+node src/cli.mjs --version
+node src/cli.mjs --dataset-info
+node src/cli.mjs --list-versions
 ```
 
-Verify it with `codex mcp list`, then restart any already-running Codex session that should use it.
+Configure your client to run `node` with the absolute path to `src/cli.mjs`
+over stdio. The [upstream npm setup](../README.md#connect-to-the-upstream-npm-package)
+runs a separate distribution and can expose a different catalog.
 
-For a project-local Codex configuration, add this on macOS or Linux:
-
-```toml
-[mcp_servers.wow-addon-api]
-command = "npx"
-args = ["-y", "wow-addon-api-mcp@latest"]
-```
-
-On Windows:
-
-```toml
-[mcp_servers.wow-addon-api]
-command = "cmd"
-args = ["/c", "npx", "-y", "wow-addon-api-mcp@latest"]
-```
-
-Save the file as `.codex/config.toml` in the project. The same stdio command works with Claude Desktop and other MCP clients:
-
-```json
-{
-  "mcpServers": {
-    "wow-addon-api": {
-      "command": "npx",
-      "args": ["-y", "wow-addon-api-mcp@latest"]
-    }
-  }
-}
-```
-
-Use `"command": "cmd"` and prefix the arguments with `"/c"` on Windows if the client does not resolve `npx` directly.
+One server covers both games. A query never falls back to another channel.
+For compatibility, `--channel retail` or `--channel forever` restricts the server
+to one game. Only in that mode may single-build queries omit the channel
+and use the latest snapshot by default. Batch targets still require `version`.
+Comparisons still require `from_version` and default `to_version` to `latest`.
 
 ## What it knows
 
@@ -74,6 +45,7 @@ The server exposes these tools:
 
 | Tool | Purpose |
 | --- | --- |
+| `get_local_client_builds` | Check launcher build metadata against both catalogs using `WOW_INSTALL_ROOT` |
 | `get_dataset_info` | Resolve a version and show its WoW build, upstream commit, and entry counts |
 | `list_versions` | List both catalogs with exact builds and commits; optionally filter by channel |
 | `lookup_api` | Exact lookup across functions, methods, events, enums, structures, widgets, and systems |
@@ -93,7 +65,7 @@ The server exposes these tools:
 | `get_migration_guidance` | Read sourced guidance for a legacy API and target build |
 | `lookup_runtime_resource` | Query an optional local snapshot for CVar defaults, atlas geometry, symbol types, or localized strings |
 
-All single-version query tools require `channel` and `version`. A version can be a patch (`12.1.0` or `12.1`), full client version or build number returned by `list_versions`, or explicit `latest`. Pin a full client version when developing against a specific installed build.
+With the default two-channel server, single-version query tools require `channel` and `version`. A version can be a patch (`12.1.0` or `12.1`), full client version or build number returned by `list_versions`, or explicit `latest`. Pin a full client version when developing against a specific installed build.
 
 `search_restrictions` lists callable matches first, followed by events within the same result limit. Use `kind: "event"` when browsing event restrictions with a broad query.
 
@@ -107,7 +79,7 @@ For example, call `lookup_api` with either of these argument objects:
 {"name":"C_UnitAuras.GetAuraDataByIndex","channel":"forever","version":"latest"}
 ```
 
-`compare_api` and `diff_versions` require `from_channel`, `from_version`, `to_channel`, and `to_version`. They can compare builds within one game or across games:
+In the default mode, `compare_api` and `diff_versions` require `from_channel`, `from_version`, `to_channel`, and `to_version`. They can compare builds within one game or across games:
 
 ```json
 {"name":"C_GamepadTargeting.Enable","from_channel":"retail","from_version":"latest","to_channel":"forever","to_version":"latest"}
@@ -133,14 +105,18 @@ The curated layer documents `CreateFrame`, `hooksecurefunc`, `issecurevariable`,
 
 ### Query both clients together
 
-Resolve your exact versions with `get_local_client_builds` or `list_versions`. Then pass the name list and the channel/version pairs to `lookup_apis`:
+For installed clients, use `get_local_client_builds` first and pass each
+exactly matched `installedVersion`. For a catalog overview, call `lookup_apis`. This
+example resolves `latest` independently in each channel. Reuse the returned
+`clientVersion` values for subsequent calls. A bundled build can differ
+from the game installed on your machine.
 
 ```json
 {
   "names": ["UnitStat", "C_UnitAuras.GetAuraDataByIndex", "PLAYER_LOGIN"],
   "targets": [
-    {"channel": "retail", "version": "12.1.7.71423"},
-    {"channel": "forever", "version": "1.60.1.71346"}
+    {"channel": "retail", "version": "latest"},
+    {"channel": "forever", "version": "latest"}
   ]
 }
 ```
@@ -166,13 +142,13 @@ Pass `source_names` to `diff_versions` to compare FrameXML evidence for up to ei
 The package includes a small `WowApiSnapshot` addon for explicitly requested names. It collects CVar defaults and flags, atlas dimensions and UV coordinates, symbol types, and opt-in localized strings. It omits current CVar settings and does not enumerate all globals. Follow the [collector instructions](../tools/WowApiSnapshot/README.md), save its JSON locally, and add the snapshot to your MCP command:
 
 ```shell
-npx -y wow-addon-api-mcp@latest --runtime-data /absolute/path/snapshot.json
+node src/cli.mjs --runtime-data /absolute/path/snapshot.json
 ```
 
 Alternatively set `WOW_API_RUNTIME_DATA` to one path. Repeat `--runtime-data` to load snapshots for both games or multiple builds/locales in the same process:
 
 ```shell
-npx -y wow-addon-api-mcp@latest --runtime-data /absolute/path/retail.json --runtime-data /absolute/path/forever.json
+node src/cli.mjs --runtime-data /absolute/path/retail.json --runtime-data /absolute/path/forever.json
 ```
 
 Explicit file arguments override the environment variable. `lookup_runtime_resource` requires `channel` and `version` with an exact catalog build match. Pass `locale` when the answer must match a particular locale; it is required when multiple locales match the selected build. Duplicate snapshots for the same channel/build/locale are rejected. Results distinguish unrequested, missing, failed, and found names. They are observations from that client session, not guaranteed contracts or permission to redistribute captured content. No Ketho or Wago runtime dumps are bundled. The collector core is tested offline; its UI and game-specific behavior still require [in-client validation](VALIDATION.md).
@@ -189,26 +165,19 @@ For an old-addon migration, a useful LLM workflow is:
 4. Use `get_api_history` when documentation coverage changed, and `get_migration_guidance` for separately sourced replacement guidance.
 5. Query each target channel/build explicitly and preserve all returned restriction metadata.
 
-Check the installed data without starting an MCP session:
-
-```shell
-npx -y wow-addon-api-mcp@latest --dataset-info
-npx -y wow-addon-api-mcp@latest --list-versions
-```
-
 ## How freshness works
 
-```mermaid
-flowchart LR
-    A["Gethe/wow-ui-source live + forever"] --> B["Scheduled refresh every 6 hours"]
-    B --> C["Parse and validate generated docs + intrinsic FrameXML"]
-    C --> D["Update each channel's patch snapshot and manifest"]
-    D --> E["Reviewable data/version pull request"]
-    E --> F["Test and publish npm release with provenance"]
-    F --> G["npx users receive the new pinned archive"]
-```
+This fork ships the snapshots in each [GitHub release](PUBLISHING.md#antrakt92-fork-releases).
+Inspect the directory used by your MCP client. An open server keeps the manifests it
+loaded at startup. Compare its catalog generation with a fresh process before
+attributing a mismatch to a missing snapshot.
 
-The parser evaluates a deliberately small, non-executing subset of Lua table syntax. It never runs Blizzard Lua. Builds fail if the source becomes structurally incompatible, shrinks unexpectedly, loses expected security metadata, or fails the MCP integration tests. The compressed snapshots are deterministic, so the refresh workflow opens a pull request only when pinned source content or provenance changes. A new patch adds a snapshot; a later build in the current patch replaces that patch's canonical snapshot without blending its entries with another version.
+The scheduled refresh and npm publishing jobs run only in
+`Koodattu/wow-addon-api-mcp`. In this fork a data change requires an explicit
+refresh and review. CI checks pinned source revisions. It does not update an
+installed server.
+
+The parser evaluates a deliberately small, non-executing subset of Lua table syntax. It never runs Blizzard Lua. Builds fail if the source becomes structurally incompatible, shrinks unexpectedly, loses expected security metadata, or fails the MCP integration tests. The compressed snapshots are deterministic. The upstream refresh workflow opens a pull request when pinned source content or provenance changes. A new patch adds a snapshot; a later build in the current patch replaces that patch's canonical snapshot without blending its entries with another version.
 
 The official Blizzard documentation tables mirrored by Gethe are the API authority. The public widget-name conventions are adapted from [Ketho/vscode-wow-api](https://github.com/Ketho/vscode-wow-api), while the MCP query model was informed by [spartanui-wow/wow-api-mcp](https://github.com/spartanui-wow/wow-api-mcp). Neither project nor VS Code is required at build or runtime.
 
@@ -216,9 +185,18 @@ The official Blizzard documentation tables mirrored by Gethe are the API authori
 
 The commands in this section run from a source checkout.
 
-Run the local checkout with `node src/cli.mjs` after `npm ci`. In your MCP
-client, set the command to the Node executable and pass the absolute path to
-`src/cli.mjs` as its argument.
+For ordinary changes, run the following checks on the bundled data.
+
+```shell
+npm ci --ignore-scripts
+npm run check
+```
+
+### Intentional dataset changes
+
+The commands below can fetch source history, change cached checkouts and
+rewrite tracked catalogs. Inspect the selected cache and preserve local work
+before running them.
 
 Set `WOW_INSTALL_ROOT` to the Windows World of Warcraft installation directory
 containing `.build.info`, `_retail_` and `_forever_`. Call
@@ -241,17 +219,10 @@ npm run data:update -- --channel forever --match-installed --allow-partial-resou
 Use `--client-version` with a full version to select the same guard without a
 local installation. If the branch tip is a different build, the catalog
 stays unchanged. Build from a matching source revision with
-`build-dataset.mjs --source ... --client-version ...`. Use a separate
+`node scripts/build-dataset.mjs --source ... --client-version ...`. Use a separate
 `--manifest` to build a retired hotfix of the same patch for analysis.
 The canonical manifest holds one build per patch. Restart the MCP
 connection after a successful refresh so it loads the new manifest.
-
-```shell
-npm ci
-npm run data:update
-npm test
-npm run pack:check
-```
 
 `data:update` maintains an ignored checkout at `.cache/wow-ui-source`, rebuilds the current retail snapshot under `data/retail/` and its resource archive under `data/resources/`, and updates `data/manifest.json`. To build from an existing checkout instead:
 
@@ -294,7 +265,7 @@ from the source checkout. A partial clone may still need to retrieve the
 selected commit's tree or file contents. `--resources` includes resource
 extraction. Partial resource extraction requires the explicit flag and records
 its gaps. See [CONTRIBUTING.md](../CONTRIBUTING.md) for change guidance and
-[docs/PUBLISHING.md](PUBLISHING.md) for the one-time npm/GitHub setup.
+[docs/PUBLISHING.md](PUBLISHING.md) for this fork's GitHub release procedure and the separate upstream npm setup.
 
 ## Scope and attribution
 
