@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.5 — 2026-12-12
+
+### Catalog updates
+
+- Retail now targets `12.1.7.71423` for API lookups and FrameXML searches. The coordinate references for `GetLeft`, `GetTop` and `SetPoint` were checked against this build. Forever targets `1.60.1.71346`.
+
+### Fixed
+
+- Reject blank declaration names, malformed event names and invalid method or inheritance lists when loading a snapshot. This prevents a broken entry from being cached and disrupting later searches. After replacing a damaged snapshot, retry the lookup on the same connection.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection.
+
 ## 0.9.4 — 2026-12-11
 
 ### Catalog updates
