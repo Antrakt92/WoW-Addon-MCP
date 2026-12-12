@@ -26,17 +26,39 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm test
-      - name: Resolve pinned Blizzard source
+      - name: Fetch pinned UI sources as public data
         if: matrix.node == 24
-        id: source
-        run: node -e "const m=require('./data/manifest.json');console.log('commit='+m.versions.find(v=>v.version===m.default).commit);console.log('old_commit='+m.versions[0].commit);console.log('old_version='+m.versions[0].clientVersion)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.node == 24
-        with:
-          persist-credentials: false
-          repository: Gethe/wow-ui-source
-          ref: ${{ steps.source.outputs.commit }}
-          path: .cache/wow-ui-source
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const { mkdirSync } = require('node:fs');
+          const retail = require('./data/manifest.json');
+          const forever = require('./data/forever/manifest.json');
+          const current = m => m.versions.find(v => v.version === m.default);
+          const sources = [
+            ['wow-ui-source', current(retail)],
+            ['wow-ui-oldest', retail.versions[0]],
+            ['wow-ui-forever', current(forever)],
+          ];
+          for (const [name, entry] of sources) {
+            if (typeof entry?.commit !== 'string' || !/^[0-9a-f]{40}$/.test(entry.commit)) {
+              throw new Error('Missing or invalid commit for ' + name);
+            }
+          }
+          mkdirSync('.cache');
+          for (const [name, { commit }] of sources) {
+            const cwd = '.cache/' + name;
+            mkdirSync(cwd);
+            const git = (...args) => execFileSync('git', ['-c', 'credential.helper=', ...args], { cwd, encoding: 'utf8' });
+            git('init', '--quiet', '--template=');
+            git('fetch', '--quiet', '--depth=1', '--no-tags', '--no-recurse-submodules',
+              'https://github.com/Gethe/wow-ui-source.git', commit);
+            if (git('rev-parse', 'FETCH_HEAD^{commit}').trim() !== commit) throw new Error('Unexpected revision for ' + name);
+            git('checkout', '--quiet', '--detach', commit);
+          }
+          NODE
       - name: Verify deterministic dataset extraction
         if: matrix.node == 24
         run: |
@@ -60,18 +82,10 @@ jobs:
           NODE
           git diff --exit-code -- data/manifest.json data/retail data/resources
           test -z "$(git ls-files --others --exclude-standard -- data/retail data/resources)"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.node == 24
-        with:
-          persist-credentials: false
-          repository: Gethe/wow-ui-source
-          ref: ${{ steps.source.outputs.old_commit }}
-          path: .cache/wow-ui-oldest
       - name: Verify oldest API and partial resource rebuilds
         if: matrix.node == 24
-        env:
-          OLDEST_VERSION: ${{ steps.source.outputs.old_version }}
         run: |
+          OLDEST_VERSION=$(node -p "require('./data/manifest.json').versions[0].clientVersion")
           node scripts/build-dataset.mjs --source .cache/wow-ui-oldest --client-version "$OLDEST_VERSION" --api-only --manifest .cache/api-check/manifest.json --output .cache/api-check/snapshot.json.gz
           node scripts/build-dataset.mjs --source .cache/wow-ui-oldest --client-version "$OLDEST_VERSION" --allow-partial-resources --manifest .cache/resource-check/manifest.json --output .cache/resource-check/snapshot.json.gz
           node --input-type=module <<'NODE'
@@ -82,17 +96,6 @@ jobs:
           assert.ok(readFileSync('data/' + entry.file).equals(readFileSync('.cache/api-check/snapshot.json.gz')), 'Historical API archive drift');
           assert.ok(readFileSync('data/' + entry.resourceFile).equals(readFileSync('.cache/resource-check/' + rebuilt.resourceFile)), 'Historical resource archive drift');
           NODE
-      - name: Resolve pinned Forever source
-        if: matrix.node == 24
-        id: forever
-        run: node -e "const m=require('./data/forever/manifest.json');console.log('commit='+m.versions.find(v=>v.version===m.default).commit)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.node == 24
-        with:
-          persist-credentials: false
-          repository: Gethe/wow-ui-source
-          ref: ${{ steps.forever.outputs.commit }}
-          path: .cache/wow-ui-forever
       - name: Verify deterministic Forever extraction
         if: matrix.node == 24
         run: |
