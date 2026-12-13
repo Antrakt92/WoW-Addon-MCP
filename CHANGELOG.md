@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.6 — 2026-12-13
+
+### Setup and API lookups
+
+- Updated the setup guide and tested the examples for selecting Retail or Forever, checking installed builds and looking up APIs across both channels.
+- When a history build cannot find its source checkout, it now prints the expected directory and the clone command for the selected channel.
+
+### Catalog verification
+
+- CI validates the pinned source commits and fetches the public UI sources without a workflow credential. It checks each downloaded revision before rebuilding the catalog.
+- The bundled builds remain Retail `12.1.7.71423` and Forever `1.60.1.71346`. This maintenance release keeps the existing MCP tool contracts.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection.
+
 ## 0.9.5 — 2026-12-12
 
 ### Catalog updates
