@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import * as z from 'zod/v4';
 
 import { CHANNELS, channelProfile } from './channels.mjs';
-import { loadCatalog } from './data-store.mjs';
+import { loadBundledCatalogs, loadCatalog } from './data-store.mjs';
 import { coordinateEvidence } from './coordinate-evidence.mjs';
 import { intrinsicMixinEvidence } from './intrinsic-mixin-evidence.mjs';
 import { loadCuratedData, curatedLookup } from './curated-data.mjs';
@@ -121,15 +121,13 @@ async function compareSourceNames(names, fromCatalog, from, toCatalog, to) {
 export async function createServer({ manifestPath, channel: restrictedChannel, packageVersion, runtimeDataPath = process.env.WOW_API_RUNTIME_DATA } = {}) {
   packageVersion ??= JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
   if (restrictedChannel !== undefined) channelProfile(restrictedChannel);
-  const catalogs = new Map();
+  let catalogs;
   if (manifestPath) {
     const custom = await loadCatalog(manifestPath, { channel: restrictedChannel });
     restrictedChannel ??= custom.manifest.channel;
-    catalogs.set(restrictedChannel, custom);
+    catalogs = new Map([[restrictedChannel, custom]]);
   } else {
-    const channels = restrictedChannel ? [restrictedChannel] : CHANNELS;
-    const loaded = await Promise.all(channels.map((channel) => loadCatalog(undefined, { channel })));
-    loaded.forEach((catalog, index) => catalogs.set(channels[index], catalog));
+    catalogs = await loadBundledCatalogs(restrictedChannel);
   }
   function selectCatalog(channel) {
     const catalog = catalogs.get(channel ?? restrictedChannel);
@@ -471,7 +469,13 @@ export async function createServer({ manifestPath, channel: restrictedChannel, p
       .map((entry) => ({ entryKind: 'function', entry }));
     const events = kind === 'function' ? [] : store.eventRestrictions(query, limit)
       .map((entry) => ({ entryKind: 'event', entry }));
-    return textResponse(formatMatches([...functions, ...events].slice(0, limit), info));
+    // A named event can also occur in several callable names or descriptions.
+    // Apply the shared limit after ranking, retaining exact callable priority.
+    const namedEvent = functions.length && events.length && query.trim() && store.lookup(query, 'event').length;
+    const eventsFirst = namedEvent && !store.lookup(query, 'function', { allowShortNames: false })
+      .some(({ entry }) => entry === functions[0].entry);
+    const matches = eventsFirst ? [...events, ...functions] : [...functions, ...events];
+    return textResponse(formatMatches(matches.slice(0, limit), info));
   });
 
   registerCatalogTool('compare_api', {
