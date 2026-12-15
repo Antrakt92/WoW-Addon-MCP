@@ -26,6 +26,7 @@ const reviewedCoordinateBuilds = [
   { channel: 'forever', clientVersion: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
   { channel: 'forever', clientVersion: '1.60.1.71309', commit: 'e52e9b10ac9a55e7e3a7956f407da0872bf8a922' },
   { channel: 'forever', clientVersion: '1.60.1.71346', commit: '733304ddcbc8d5253be566457fd2e95f59985d76' },
+  { channel: 'forever', clientVersion: '1.60.1.71427', commit: '28a0b3411eda620d36866662e04400b8d27cdd2f' },
 ];
 const coordinateMethods = [
   { fullName: 'ScriptRegion:GetLeft', field: 'left', source: /Blizzard_SpellBookFrameTutorials\.lua#L58-L74$/ },
@@ -430,7 +431,7 @@ test('batch lookup and diff preserve exact FrameXML evidence without inventing A
     assert.deepEqual(retailLookup[0].matches, []);
     assert.equal(retailLookup[0].sourceEvidence.matches[0].sourceLine, 1878);
     checkLocation(retailLookup[0].sourceEvidence.matches[0], retailTarget);
-    const pinnedForeverSearch = ['1.60.1.71139', '1.60.1.71309', '1.60.1.71346'].includes(foreverTarget.clientVersion);
+    const pinnedForeverSearch = ['1.60.1.71139', '1.60.1.71309', '1.60.1.71346', '1.60.1.71427'].includes(foreverTarget.clientVersion);
     if (pinnedForeverSearch) {
       assert.deepEqual(foreverLookup[0].sourceEvidence, {
         status: 'no_source_match', coverage: 'partial', totalMatches: 0, matches: [],

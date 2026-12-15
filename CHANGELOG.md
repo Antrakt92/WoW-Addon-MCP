@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.7 — 2026-12-15
+
+### Fixed
+
+- Combined restriction searches now show a named event ahead of functions that only mention it. For example, searching for `UnitAura` with a limit of one returns `UNIT_AURA`. Exact function matches still take priority.
+- The `--dataset-info` and `--list-versions` commands now read the catalog directly, avoiding server initialization when inspecting builds.
+
+### Catalog updates
+
+- Forever now targets `1.60.1.71427`. The source export changed only its version marker since `1.60.1.71346`. The API declarations are unchanged and FrameXML resource coverage remains partial. Retail stays at `12.1.7.71423`.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection.
+
 ## 0.9.6 — 2026-12-13
 
 ### Setup and API lookups

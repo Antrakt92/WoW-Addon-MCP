@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { channelManifest, channelProfile, matchesChannel } from './channels.mjs';
+import { CHANNELS, channelManifest, channelProfile, matchesChannel } from './channels.mjs';
 
 const SECURITY_KEY = /(secret|restrict(?:ion|ed)|taint|unsecure|secure|combat|unittoken|unitaura|forbidden|protected)/i;
 const SECRET_GUARANTEES = new Set(['NeverSecret', 'NeverSecretContents', 'ReturnsNeverSecret']);
@@ -497,6 +497,12 @@ export class DatasetCatalog {
       return store;
     });
   }
+}
+
+export async function loadBundledCatalogs(channel) {
+  const channels = channel === undefined ? CHANNELS : [channel];
+  return new Map(await Promise.all(channels.map(async (name) =>
+    [name, await loadCatalog(undefined, { channel: name })])));
 }
 
 export async function loadCatalog(manifestPath, options = {}) {

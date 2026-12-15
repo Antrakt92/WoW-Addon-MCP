@@ -23,20 +23,19 @@ if (options.help) {
 } else if (options.version) {
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   console.log(packageJson.version);
-} else {
-  const { createServer } = await import('./server.mjs');
-  const inventoryMode = options['dataset-info'] || options['list-versions'];
-  const { server, catalog, catalogs } = await createServer({
-    channel: options.channel,
-    runtimeDataPath: inventoryMode ? [] : options['runtime-data'],
-  });
+} else if (options['dataset-info'] || options['list-versions']) {
+  const { loadBundledCatalogs } = await import('./data-store.mjs');
+  const catalogs = await loadBundledCatalogs(options.channel);
+  const catalog = catalogs.get(options.channel);
   if (options['dataset-info']) {
     console.log(JSON.stringify(catalog ? catalog.info('latest') : { channels: [...catalogs.values()].map((entry) => entry.info('latest')) }, null, 2));
-  } else if (options['list-versions']) {
+  } else {
     console.log([...catalogs.values()].flatMap((selected) => selected.listVersions().map((entry) =>
       `${catalog ? '' : entry.channel + '\t'}${entry.version}\t${entry.build}${entry.default ? '\tlatest' : ''}`)).join('\n'));
-  } else {
-    const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
-    await server.connect(new StdioServerTransport());
   }
+} else {
+  const { createServer } = await import('./server.mjs');
+  const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
+  const { server } = await createServer({ channel: options.channel, runtimeDataPath: options['runtime-data'] });
+  await server.connect(new StdioServerTransport());
 }
