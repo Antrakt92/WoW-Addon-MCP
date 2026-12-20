@@ -23,10 +23,12 @@ const reviewedCoordinateBuilds = [
   { channel: 'retail', clientVersion: '12.1.7.71368', commit: 'c6528f674dcc25b5fa914bc957059c89ee4e99de' },
   { channel: 'retail', clientVersion: '12.1.7.71401', commit: '80b603e11a77e36327fa890584004bc3eb3a6f6c' },
   { channel: 'retail', clientVersion: '12.1.7.71423', commit: 'ff5f9e75ada8a1114ee161bf83b6ae7dcf80dd32' },
+  { channel: 'retail', clientVersion: '12.1.7.71586', commit: '1b7e7107d1f403ecbffa334516e711861f8eb15e' },
   { channel: 'forever', clientVersion: '1.60.1.71139', commit: 'd9c22e32cb240afb82bb2ecefbb78ef935333f59' },
   { channel: 'forever', clientVersion: '1.60.1.71309', commit: 'e52e9b10ac9a55e7e3a7956f407da0872bf8a922' },
   { channel: 'forever', clientVersion: '1.60.1.71346', commit: '733304ddcbc8d5253be566457fd2e95f59985d76' },
   { channel: 'forever', clientVersion: '1.60.1.71427', commit: '28a0b3411eda620d36866662e04400b8d27cdd2f' },
+  { channel: 'forever', clientVersion: '1.60.1.71542', commit: 'd3c9f5a2632e742b0314bd01ac547abf30d4b8f5' },
 ];
 const coordinateMethods = [
   { fullName: 'ScriptRegion:GetLeft', field: 'left', source: /Blizzard_SpellBookFrameTutorials\.lua#L58-L74$/ },
@@ -431,7 +433,7 @@ test('batch lookup and diff preserve exact FrameXML evidence without inventing A
     assert.deepEqual(retailLookup[0].matches, []);
     assert.equal(retailLookup[0].sourceEvidence.matches[0].sourceLine, 1878);
     checkLocation(retailLookup[0].sourceEvidence.matches[0], retailTarget);
-    const pinnedForeverSearch = ['1.60.1.71139', '1.60.1.71309', '1.60.1.71346', '1.60.1.71427'].includes(foreverTarget.clientVersion);
+    const pinnedForeverSearch = ['1.60.1.71139', '1.60.1.71309', '1.60.1.71346', '1.60.1.71427', '1.60.1.71542'].includes(foreverTarget.clientVersion);
     if (pinnedForeverSearch) {
       assert.deepEqual(foreverLookup[0].sourceEvidence, {
         status: 'no_source_match', coverage: 'partial', totalMatches: 0, matches: [],
