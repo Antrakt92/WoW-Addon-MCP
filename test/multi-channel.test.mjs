@@ -246,6 +246,12 @@ test('default MCP exposes both channels with required per-call targets and no im
       assert.ok(result.includes(entry.commit), name);
     })));
 
+    for (const { channel, clientVersion: version } of [retail.entry(), forever.entry()]) {
+      const event = name => call('get_event', { channel, version, name });
+      assert.match(await event('UnitAura'), /Alias match.*UNIT_AURA/);
+      assert.match(await event('unit_aura'), /Alias match.*UNIT_AURA/);
+      assert.doesNotMatch(await event('UNIT_AURA'), /Alias match/);
+    }
     const request = {
       targets: [retail, forever].map((catalog) => ({ channel: catalog.entry().channel, version: catalog.entry().clientVersion })),
       names: ['UnitStat', 'GetAuraDataByIndex', 'PLAYER_LOGIN', 'NotAnApiAtAll', 'GetQuestLogQuestText'],
@@ -558,6 +564,12 @@ test('new connections identify the catalog they loaded without changing an exist
     const before = provenance(await old.callTool({ name: 'list_versions' }));
     const fresh = await connect(current);
     const newer = provenance(await fresh.callTool({ name: 'list_versions' }));
+    for (const name of ['list_versions', 'get_local_client_builds']) {
+      const pinned = await old.callTool({ name, arguments: {} });
+      assert.match(pinned.content.at(-1).text, /forever manifest changed.*Reconnect/);
+      assert.deepEqual(provenance(pinned), before);
+      assert.doesNotMatch((await fresh.callTool({ name, arguments: {} })).content.at(-1).text, /Reconnect/);
+    }
     const args = { name: 'get_dataset_info', arguments: { version: current.clientVersion } };
     const stale = await old.callTool(args);
     assert.equal(stale.isError, true);
@@ -573,6 +585,11 @@ test('new connections identify the catalog they loaded without changing an exist
     const reopened = provenance(await (await connect(current)).callTool({ name: 'list_versions' }));
     assert.notEqual(newer.instanceId, reopened.instanceId);
     assert.deepEqual(newer.catalogs, reopened.catalogs);
+    await writeFile(manifestPath, '{');
+    const interrupted = await fresh.callTool({ name: 'list_versions' });
+    assert.ok(!interrupted.isError);
+    assert.match(interrupted.content.at(-1).text, /Could not verify the forever manifest/);
+    assert.deepEqual(provenance(interrupted), newer);
   } finally {
     for (const client of clients) await client.close();
     for (const server of servers) await server.close();

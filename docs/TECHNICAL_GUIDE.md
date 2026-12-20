@@ -169,8 +169,10 @@ For an old-addon migration, a useful LLM workflow is:
 
 This fork ships the snapshots in each [GitHub release](PUBLISHING.md#antrakt92-fork-releases).
 Inspect the directory used by your MCP client. An open server keeps the manifests it
-loaded at startup. Compare its catalog generation with a fresh process before
-attributing a mismatch to a missing snapshot.
+loaded at startup. `list_versions` and `get_local_client_builds` compare the
+loaded manifests with the files on disk and append a warning to the catalog
+generation line if a file changed or could not be verified. Reconnect after
+an update. Compare generations before attributing a mismatch to a missing snapshot.
 
 The scheduled refresh and npm publishing jobs run only in
 `Koodattu/wow-addon-api-mcp`. In this fork a data change requires an explicit
