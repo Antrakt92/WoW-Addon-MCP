@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.8 — 2026-12-21
+
+### Fixed
+
+- When a catalog changes on disk, `list_versions` and `get_local_client_builds` now flag the change in the catalog generation line. They also warn if the manifest cannot be verified. The current connection keeps its original snapshots so a single session cannot silently mix versions.
+- `get_event` now identifies the literal name to register when the query uses an alias or different capitalization. For example, both `UnitAura` and `unit_aura` point to `UNIT_AURA`.
+
+### Catalog updates
+
+- Retail now targets `12.1.7.71586` and Forever targets `1.60.1.71542`. Both snapshots retain reviewed FrameXML references for `GetLeft`, `GetTop` and `SetPoint`.
+- These builds replace the previous snapshots for the same patches. Update pinned queries that still use Retail `12.1.7.71423` or Forever `1.60.1.71427`. Forever resource coverage remains partial because of the ambiguous EquipmentFlyout include.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection and check `get_local_client_builds`.
+
 ## 0.9.7 — 2026-12-15
 
 ### Fixed
