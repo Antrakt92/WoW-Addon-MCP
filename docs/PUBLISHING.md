@@ -41,7 +41,9 @@ In the package settings on npmjs.com, add a GitHub Actions trusted publisher wit
 
 All trusted-publisher fields are case-sensitive. Use `Koodattu` exactly; a connection saved as `koodattu` fails authentication even though GitHub web URLs accept either capitalization.
 
-No environment is required by the checked-in workflow. npm requires GitHub-hosted runners, Node 22.14 or newer, npm 11.5.1 or newer, and `id-token: write`; the workflow uses Node 24, upgrades npm 11, and grants only the required permissions.
+The upstream workflow uses a GitHub-hosted runner, Node 24 and npm 12.2.3 with
+`id-token: write` for [trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+It requires no GitHub environment. The npm publishing job stays disabled in this fork.
 
 ## 4. Enable refresh pull requests
 

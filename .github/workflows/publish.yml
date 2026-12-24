@@ -32,8 +32,8 @@ jobs:
           registry-url: https://registry.npmjs.org/
           package-manager-cache: false
       - name: Ensure trusted-publishing npm support
-        run: npm install --global "npm@^11.5.1"
-      - run: npm ci
+        run: npm install --global --ignore-scripts npm@12.2.3
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run pack:check
       - id: package

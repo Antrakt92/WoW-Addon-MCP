@@ -36,7 +36,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run data:build
       - run: npm run data:build -- --channel forever --allow-partial-resources
       - id: changed
