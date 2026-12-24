@@ -11,6 +11,7 @@ const reviewedBuilds = [
   { channel: 'forever', clientVersion: '1.60.1.71346', commit: '733304ddcbc8d5253be566457fd2e95f59985d76' },
   { channel: 'forever', clientVersion: '1.60.1.71427', commit: '28a0b3411eda620d36866662e04400b8d27cdd2f' },
   { channel: 'forever', clientVersion: '1.60.1.71542', commit: 'd3c9f5a2632e742b0314bd01ac547abf30d4b8f5' },
+  { channel: 'forever', clientVersion: '1.60.1.71619', commit: '2b3f09328bec9bc7ccc08aa3a15090d0307d86ac' },
 ];
 
 const boundsSource = {

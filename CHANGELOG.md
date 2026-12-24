@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.9 — 2026-12-24
+
+### Catalog updates
+
+- Forever now matches `1.60.1.71619`. Update queries pinned to `1.60.1.71542`, which this snapshot replaces. Retail stays on `12.1.7.71586`.
+- The Forever API declarations are unchanged. The resource index now reflects the network settings changes in FrameXML. The reviewed references for `GetLeft`, `GetTop` and `SetPoint` point to the new build. Forever resource coverage remains partial because of the ambiguous EquipmentFlyout include.
+
+### Dependencies
+
+- The release lockfile updates Hono from 4.13.23 to 4.13.28, which includes the fix for [GHSA-fchq-xxfc-3c5m](https://github.com/advisories/GHSA-fchq-xxfc-3c5m). The affected AWS Lambda adapters are outside this server’s stdio transport.
+- Updated `@modelcontextprotocol/sdk` from 1.32.2 to 1.32.3 and `@hono/node-server` from 2.1.11 to 2.1.13 to retain Node.js 20 compatibility. The lockfile also refreshes `express-rate-limit`, `ip-address`, `jose` and `qs`.
+- The upstream-only workflows now skip install scripts, pin npm 12.2.3 for publishing and update `peter-evans/create-pull-request` from 8.1.3 to 8.1.4.
+
+### Upgrade
+
+Download the package, matching lockfile and `SHA256SUMS.txt` from this GitHub release. Follow the [installation and checksum instructions](docs/PUBLISHING.md), then start a fresh MCP connection and check `get_local_client_builds`.
+
 ## 0.9.8 — 2026-12-21
 
 ### Fixed
